@@ -114,7 +114,130 @@
   }
   .acciones button:disabled { opacity: .35; }
   .acciones button[aria-pressed="true"] { background: var(--oro); color: #2b1b07; border-color: var(--oro); }
+  .acciones .ancho { grid-column: 1 / -1; }
+  body.online .solo-only { display: none !important; }
+  body:not(.online) .online-only { display: none !important; }
+
+  /* ---------- Pantallas de inicio y sala ---------- */
+  .pantalla {
+    position: fixed; inset: 0; z-index: 20; display: none;
+    flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    background: radial-gradient(ellipse at 50% 30%, #1d4a31 0%, #0c2a1b 70%);
+    overflow-y: auto; touch-action: pan-y;
+  }
+  .pantalla.visible { display: flex; }
+  .pantalla h1 { font-size: 46px; margin: 0; letter-spacing: 2px; color: var(--oro); font-weight: 800; }
+  .sub { margin: 0; color: var(--texto-suave); text-align: center; font-size: 15px; line-height: 1.4; }
+  .sub:empty { display: none; }
+  .error { color: #ff9a8f; }
+  .caja { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+  .campo {
+    height: 50px; width: 100%; border-radius: 14px; border: 1px solid rgba(255,255,255,.2);
+    background: rgba(0,0,0,.3); color: var(--texto); font-size: 17px; padding: 0 14px;
+    -webkit-user-select: text; user-select: text; font-family: inherit;
+  }
+  .campo.codigo { text-transform: uppercase; letter-spacing: 6px; text-align: center; font-weight: 800; }
+  .campo::placeholder { color: rgba(244,239,227,.4); letter-spacing: normal; }
+  .fila { display: flex; gap: 10px; }
+  .fila > * { flex: 1; min-width: 0; }
+  .boton {
+    height: 50px; border-radius: 14px; border: 1px solid rgba(255,255,255,.18);
+    background: rgba(255,255,255,.08); color: var(--texto); font-size: 16px; font-weight: 700; cursor: pointer;
+    font-family: inherit;
+  }
+  .boton:disabled { opacity: .35; }
+  .boton-oro.ancho { width: 100%; }
+  .separador { text-align: center; color: var(--texto-suave); font-size: 13px; margin: 6px 0 0; }
+  .enlace {
+    background: none; border: 0; color: var(--texto-suave); text-decoration: underline;
+    font-size: 15px; cursor: pointer; padding: 10px; font-family: inherit;
+  }
+  .codigo-grande { font-size: 56px; font-weight: 800; letter-spacing: 12px; color: var(--oro); margin: 0 0 0 12px; }
+  .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .lista li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(0,0,0,.28); font-weight: 700; min-height: 52px; }
+  .lista li .nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lista li small { color: var(--texto-suave); font-weight: 600; }
+  .lista li button {
+    width: 36px; height: 36px; flex: none; border-radius: 10px; border: 1px solid rgba(255,255,255,.18);
+    background: rgba(255,255,255,.06); color: var(--texto); font-size: 16px; cursor: pointer;
+  }
+  .lista li button:disabled { opacity: .3; }
+  .punto { width: 9px; height: 9px; border-radius: 50%; background: #6fd08c; flex: none; }
+  .punto.off { background: #777; }
+
+  /* ---------- Jugando en línea ---------- */
+  body.online #abrirMenu, body.online #destapar { display: none; }
+  .jugadores { display: none; flex: 1; min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+  .jugadores::-webkit-scrollbar { display: none; }
+  body.online .jugadores { display: flex; }
+  .chip {
+    flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-width: 54px; max-width: 96px; height: 44px; padding: 0 10px; border-radius: 12px;
+    background: rgba(10,6,3,.6); border: 1px solid rgba(255,255,255,.14);
+    font-size: 12px; font-weight: 700; line-height: 1.25;
+  }
+  .chip .nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .chip .n { font-size: 15px; }
+  .chip .n small { font-size: 11px; color: #9fd4a8; margin-left: 2px; }
+  .chip.turno { border-color: var(--oro); box-shadow: inset 0 0 0 1px var(--oro); background: rgba(216,180,106,.2); }
+  .chip.yo .nombre { color: var(--oro); }
+  .chip.off { opacity: .55; }
+  .chip.fuera { opacity: .35; text-decoration: line-through; }
+
+  .panel {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: none;
+    max-width: 520px; margin: 0 auto;
+    padding: 12px 16px max(14px, env(safe-area-inset-bottom));
+    background: rgba(20,13,7,.93); border-top: 1px solid rgba(255,255,255,.12); border-radius: 20px 20px 0 0;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  body.online .panel { display: block; }
+  .panel .titulo { font-size: 15px; font-weight: 700; text-align: center; margin: 0 0 10px; line-height: 1.4; }
+  .panel .titulo:last-child { margin-bottom: 0; }
+  .panel .titulo em { font-style: normal; color: var(--oro); }
+  .panel .titulo small { color: var(--texto-suave); font-size: 14px; }
+  .valores { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .valores button {
+    height: 60px; padding: 0; border-radius: 12px; border: 1px solid rgba(255,255,255,.16);
+    background: rgba(255,255,255,.06); color: var(--texto); cursor: pointer; font-family: inherit;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    font-size: 11px; font-weight: 700;
+  }
+  .valores button[aria-pressed="true"] { border-color: var(--oro); background: rgba(216,180,106,.25); }
+  .valores button:disabled { opacity: .3; }
+  .cantidad { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 8px 0; }
+  .cantidad button {
+    width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2);
+    background: rgba(255,255,255,.06); color: var(--texto); font-size: 24px; cursor: pointer;
+  }
+  .cantidad button:disabled { opacity: .3; }
+  .cantidad .n { font-size: 34px; font-weight: 800; min-width: 50px; text-align: center; }
+  .jugadas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .jugadas button.armado { background: #8f2a20; border-color: #ff8a80; }
+
+  .d {
+    display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); flex: none;
+    width: 26px; height: 26px; padding: 3px; border-radius: 6px; vertical-align: middle;
+    background: #f4efe6; box-shadow: inset 0 -2px 0 rgba(0,0,0,.2);
+  }
+  .d b { display: block; border-radius: 50%; margin: 1px; }
+  .d b.p { background: #141414; }
+  .d.as b.p { background: #c0281e; margin: 0; }
+  .d.chico { width: 20px; height: 20px; padding: 2px; border-radius: 5px; }
+  .d.oculto { background: #4a3826; box-shadow: none; }
+  .d.apaga { opacity: .28; }
+  .d.cuenta { box-shadow: 0 0 0 2px var(--oro); }
+  .mesa-rev { display: flex; flex-direction: column; gap: 8px; max-height: 38vh; overflow-y: auto; margin: 0 0 12px; touch-action: pan-y; }
+  .fila-j { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; flex-wrap: wrap; justify-content: center; }
+  .mesa-rev .fila-j { justify-content: flex-start; flex-wrap: nowrap; }
+  .mesa-rev .fila-j .nombre { width: 84px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dados { display: flex; gap: 5px; flex-wrap: wrap; }
+  .fila-j .tirada { display: inline-flex; align-items: center; gap: 4px; }
+  body.online .pista, body.online .resumen { bottom: calc(var(--alto-panel, 0px) + 12px); }
+  body.online .resumen { bottom: calc(var(--alto-panel, 0px) + 44px); }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -134,6 +257,7 @@
 <div class="barra">
   <button class="pastilla" id="abrirMenu" aria-label="Tus dados y opciones"><span id="numBarra">5</span> dados <span class="res" id="resBarra"></span></button>
   <button class="boton-oro" id="destapar" disabled>Destapar</button>
+  <div class="jugadores" id="jugadores"></div>
   <button class="icono" id="abrirMenu2" aria-label="Opciones">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
   </button>
@@ -141,35 +265,74 @@
 
 <div class="velo" id="velo"></div>
 <div class="menu" id="menu" role="dialog" aria-label="Opciones">
-  <h2>Tus dados</h2>
-  <p>Toca − cuando pierdas un dado y + cuando caces bien. Con 5 dados, cazar bien te da un dado de reserva.</p>
-  <div class="contador">
-    <button id="menos" aria-label="Perder un dado">−</button>
-    <span class="n" id="num">5</span>
-    <button id="mas" aria-label="Ganar un dado">+</button>
+  <div class="solo-only">
+    <h2>Tus dados</h2>
+    <p>Toca − cuando pierdas un dado y + cuando caces bien. Con 5 dados, cazar bien te da un dado de reserva.</p>
+    <div class="contador">
+      <button id="menos" aria-label="Perder un dado">−</button>
+      <span class="n" id="num">5</span>
+      <button id="mas" aria-label="Ganar un dado">+</button>
+    </div>
+    <div class="nota" id="nota"></div>
   </div>
-  <div class="nota" id="nota"></div>
+  <div class="online-only">
+    <h2>Sala <span id="codigoMenu"></span></h2>
+    <p>El app lleva los dados, los turnos y las reglas. Si se corta la conexión, vuelve a abrir el app y se reconecta solo.</p>
+  </div>
   <div class="acciones">
-    <button id="inicial">Tirada inicial</button>
-    <button id="ciega" aria-pressed="false">Ronda ciega</button>
-    <button id="nueva">Nueva partida</button>
+    <button id="inicial" class="solo-only">Tirada inicial</button>
+    <button id="ciega" class="solo-only" aria-pressed="false">Ronda ciega</button>
+    <button id="nueva" class="solo-only">Nueva partida</button>
+    <button id="irOnline" class="solo-only">Jugar en línea</button>
+    <button id="salirSala" class="online-only">Salir de la sala</button>
     <button id="cerrar">Listo</button>
+  </div>
+</div>
+
+<div class="panel" id="panel"></div>
+
+<div class="pantalla" id="inicio">
+  <h1>Cacho</h1>
+  <p class="sub">Cada uno juega desde su celular, sin dados.</p>
+  <div class="caja">
+    <input class="campo" id="nombre" maxlength="16" placeholder="Tu nombre" autocomplete="nickname">
+    <button class="boton-oro ancho" id="crear">Crear sala</button>
+    <p class="separador">o únete a una sala con su código</p>
+    <div class="fila">
+      <input class="campo codigo" id="codigo" maxlength="4" placeholder="Código" autocapitalize="characters" autocomplete="off" spellcheck="false">
+      <button class="boton" id="unirme">Unirme</button>
+    </div>
+    <p class="sub error" id="errorInicio" role="alert"></p>
+    <button class="enlace" id="solo">Usar solo el vaso, con dados y cuenta a mano</button>
+  </div>
+</div>
+
+<div class="pantalla" id="sala">
+  <p class="sub">Código de la sala</p>
+  <p class="codigo-grande" id="codigoSala">····</p>
+  <button class="boton" id="compartir" style="padding: 0 18px">Compartir invitación</button>
+  <div class="caja">
+    <p class="sub" id="notaSala"></p>
+    <ul class="lista" id="listaSala"></ul>
+    <button class="boton-oro ancho" id="empezar">Empezar</button>
+    <button class="enlace" id="salirSala2">Salir de la sala</button>
   </div>
 </div>
 
 <script type="module">
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { MAX, NOMBRES, NOMBRE1, textoApuesta, cantidadMinima, esApuestaValida, totalDados, textoResultado } from './reglas.js';
+import { crearSala, unirse, sesionGuardada } from './red.js';
 
-const MAX = 5;
 const $ = id => document.getElementById(id);
 const canvas = $('escena'), resumen = $('resumen'), pista = $('pista');
 const btnDestapar = $('destapar'), eliminado = $('eliminado'), menu = $('menu'), velo = $('velo');
 const btnMenos = $('menos'), btnMas = $('mas'), numEl = $('num'), nota = $('nota');
 const btnInicial = $('inicial'), btnCiega = $('ciega'), btnNueva = $('nueva');
 
-const NOMBRES = { 1: 'ases', 2: 'patos', 3: 'trenes', 4: 'cuadras', 5: 'quinas', 6: 'senas' };
-const NOMBRE1 = { 1: 'as', 2: 'pato', 3: 'tren', 4: 'cuadra', 5: 'quina', 6: 'sena' };
+let red = null;          // conexión de la partida en línea (null = solo vaso)
+let altoPanel = 0;       // alto del panel de jugadas, para subir la mesa
 
 let cantidad = leer('cacho.cantidad', MAX, 0, MAX);
 let reserva = leer('cacho.reserva', 0, 0, 99);
@@ -386,6 +549,9 @@ function encuadrar() {
   const mira = new THREE.Vector3(0, 1.15, -0.1);
   camera.position.copy(mira).addScaledVector(dir, d);
   camera.lookAt(mira);
+  // En línea, el panel tapa la parte de abajo: corremos la mesa hacia arriba
+  if (altoPanel > 80) camera.setViewOffset(w, h, 0, (altoPanel - 70) / 2, w, h);
+  else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', encuadrar);
@@ -423,7 +589,7 @@ canvas.addEventListener('pointermove', e => {
 function soltar() {
   if (!arrastrando) return;
   arrastrando = false;
-  if (!movio && estado === 'listo') agitar();
+  if (!movio && estado === 'listo' && !red) agitar();
   else if (!movio && estado === 'tapado' && !puedeMirar()) vibrar([20, 60, 20]);
   if (estado === 'tapado') giroObjetivo = 0;   // al soltar, el vaso cae
   actualizarUI();
@@ -509,7 +675,7 @@ function actualizarUI() {
 
   resumen.innerHTML = textoResumen();
   pista.innerHTML = cantidad === 0 ? '' : {
-    listo: ciega ? 'Ronda ciega · toca el vaso o sacude el celular' : 'Toca el vaso o sacude el celular para agitar',
+    listo: red ? '' : ciega ?'Ronda ciega · toca el vaso o sacude el celular' : 'Toca el vaso o sacude el celular para agitar',
     agitando: 'Agitando…',
     tapado: puedeMirar() ? '<span class="flecha">▲</span>Desliza hacia arriba para mirar tus dados'
                          : 'Ronda ciega: esta ronda no ves tus dados',
@@ -518,16 +684,17 @@ function actualizarUI() {
   }[estado];
 }
 
-function agitar(n = cantidad, inicial = false) {
+function agitar(n = cantidad, inicial = false, preset = null) {
   if (cantidad === 0 || estado === 'agitando') return;
   const empezar = () => {
     estado = 'agitando';
+    giroObjetivo = 0;                          // el vaso siempre agita apoyado en la mesa
     agitarHasta = performance.now() + 1000;
     vibrar([30, 40, 30, 40, 30, 40, 30]);
     sonidoAgitar();
     actualizarUI();
     setTimeout(() => {
-      valores = Array.from({ length: n }, () => 1 + Math.floor(rand() * 6));
+      valores = preset ? preset.slice() : Array.from({ length: n }, () => 1 + Math.floor(rand() * 6));
       ponerDados();
       estado = inicial ? 'inicial' : 'tapado';
       if (inicial) giroObjetivo = GIRO_FUERA;
@@ -599,7 +766,7 @@ function escucharMovimiento() {
     if (f > 11) golpes.push(ahora);
     golpes = golpes.filter(t => ahora - t < 500);
     const sePuede = estado === 'listo' || fuera() || (estado === 'tapado' && !arrastrando && giro < 2);
-    if (golpes.length >= 2 && ahora - ultimaSacudida > 1500 && sePuede && !menu.classList.contains('abierto')) {
+    if (golpes.length >= 2 && ahora - ultimaSacudida > 1500 && sePuede && !red && !menu.classList.contains('abierto')) {
       ultimaSacudida = ahora; golpes = []; agitar();
     }
   });
@@ -632,6 +799,277 @@ function sonidoAgitar() {
   } catch {}
 }
 
+// =====================================================================
+// En línea: cada uno en su celular
+// =====================================================================
+const pantallaInicio = $('inicio'), pantallaSala = $('sala'), panel = $('panel');
+const nombreEl = $('nombre'), codigoEl = $('codigo');
+let vista = null, info = null, rondaMostrada = null, armado = null, timerArmado;
+const sel = { cantidad: 1, valor: 2, clave: '' };   // la apuesta que estoy armando
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dadoHTML = (v, cls = '') => v
+  ? `<i class="d ${cls}${v === 1 ? ' as' : ''}" aria-label="${v}">${Array.from({ length: 9 }, (_, i) => `<b${CARAS[v].includes(i) ? ' class="p"' : ''}></b>`).join('')}</i>`
+  : `<i class="d oculto ${cls}" aria-label="oculto"></i>`;
+const jugadorDe = id => vista.jugadores.find(j => j.id === id);
+const nombreDe = id => esc(jugadorDe(id)?.nombre ?? '¿?');
+
+try { nombreEl.value = localStorage.getItem('cacho.nombre') || ''; } catch {}
+codigoEl.addEventListener('input', () => { codigoEl.value = codigoEl.value.toUpperCase().replace(/[^A-Z]/g, ''); });
+
+function mostrarInicio(error = '') {
+  document.body.classList.remove('online');
+  pantallaSala.classList.remove('visible');
+  pantallaInicio.classList.add('visible');
+  $('errorInicio').textContent = error;
+}
+
+function pedirNombre() {
+  const n = nombreEl.value.trim();
+  if (!n) { $('errorInicio').textContent = 'Escribe tu nombre'; nombreEl.focus(); return null; }
+  try { localStorage.setItem('cacho.nombre', n); } catch {}
+  return n;
+}
+
+$('crear').addEventListener('click', () => { const n = pedirNombre(); if (n) conectar('anfitrion', n); });
+$('unirme').addEventListener('click', () => {
+  const n = pedirNombre(); if (!n) return;
+  const c = codigoEl.value.trim().toUpperCase();
+  if (c.length !== 4) { $('errorInicio').textContent = 'El código tiene 4 letras'; codigoEl.focus(); return; }
+  conectar('jugador', n, c);
+});
+codigoEl.addEventListener('keydown', e => { if (e.key === 'Enter') $('unirme').click(); });
+$('solo').addEventListener('click', () => pantallaInicio.classList.remove('visible'));
+$('irOnline').addEventListener('click', () => { abrirMenu(false); mostrarInicio(); });
+
+function conectar(rol, nombre, codigo) {
+  document.body.classList.add('online');
+  pantallaInicio.classList.remove('visible');
+  vista = null; rondaMostrada = null;
+  valores = []; grupoDados.clear(); estado = 'listo'; giroObjetivo = 0; ciega = false; cantidad = MAX; reserva = 0;
+  pantallaSala.classList.add('visible');
+  $('codigoSala').textContent = codigo || '····';
+  $('listaSala').innerHTML = '';
+  $('notaSala').textContent = 'Conectando…';
+  $('empezar').style.display = 'none';
+  if (location.search) history.replaceState(null, '', location.pathname);
+  const comun = { nombre, codigo, alCambiar: recibirEstado, alAviso: aviso };
+  try {
+    red = rol === 'anfitrion'
+      ? crearSala(comun)
+      : unirse({ ...comun, alFatal: msg => { red = null; salirOnline(); mostrarInicio(msg); } });
+  } catch (e) { red = null; mostrarInicio(e.message); }
+  actualizarUI();
+}
+
+function salirOnline() {
+  if (red) red.salir();
+  red = null; vista = null; info = null;
+  document.body.classList.remove('online');
+  pantallaSala.classList.remove('visible');
+  altoPanel = 0; encuadrar();
+  // vuelve el vaso suelto con su propia cuenta
+  cantidad = leer('cacho.cantidad', MAX, 0, MAX); reserva = leer('cacho.reserva', 0, 0, 99);
+  ciega = false; valores = []; grupoDados.clear(); estado = 'listo'; giroObjetivo = 0;
+  actualizarUI();
+}
+function confirmarSalida() {
+  if (vista && vista.fase !== 'sala' && vista.fase !== 'fin' &&
+      !confirm(info?.anfitrion ? 'Si sales, la partida se termina para todos. ¿Salir?' : '¿Salir de la partida?')) return;
+  abrirMenu(false); salirOnline(); mostrarInicio();
+}
+$('salirSala').addEventListener('click', confirmarSalida);
+$('salirSala2').addEventListener('click', confirmarSalida);
+
+$('compartir').addEventListener('click', async () => {
+  const codigo = info?.codigo; if (!codigo) return;
+  const url = `${location.origin}${location.pathname}?sala=${codigo}`;
+  const texto = `Únete a mi sala de Cacho: ${codigo}`;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Cacho', text: texto, url });
+    else { await navigator.clipboard.writeText(`${texto} ${url}`); aviso('Invitación copiada'); }
+  } catch {}
+});
+$('empezar').addEventListener('click', () => red && red.jugar({ tipo: 'empezar' }));
+$('listaSala').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !red) return;
+  if (b.dataset.mover) red.jugar({ tipo: 'mover', id: b.dataset.mover, delta: +b.dataset.d });
+  if (b.dataset.quitar) red.jugar({ tipo: 'quitar', id: b.dataset.quitar });
+});
+
+// ---------- Llega un estado nuevo de la partida ----------
+function recibirEstado(v, inf) {
+  vista = v; info = inf;
+  $('codigoMenu').textContent = inf.codigo;
+  if (v.fase === 'sala') { pintarSala(); return; }
+  pantallaSala.classList.remove('visible');
+
+  const yo = jugadorDe(v.yo);
+  if (yo) {
+    cantidad = yo.cantidad; reserva = yo.reserva; ciega = !!v.ciega;
+    const jugando = v.fase === 'direccion' || v.fase === 'apuestas';
+    if (jugando && rondaMostrada !== v.ronda && yo.dados.length) {
+      // ronda nueva: el vaso se agita con los dados que mandó el anfitrión
+      rondaMostrada = v.ronda;
+      const veo = yo.dados.every(d => d > 0);
+      agitar(yo.dados.length, false, veo ? yo.dados : []);
+    }
+    if ((v.fase === 'revelar' || v.fase === 'fin') && yo.dados.length && estado !== 'agitando') {
+      rondaMostrada = v.ronda;
+      if (valores.join() !== yo.dados.join()) { valores = yo.dados.slice(); ponerDados(); }
+      if (estado !== 'destapado') { estado = 'destapado'; giroObjetivo = GIRO_FUERA; vibrar(40); }
+    }
+  }
+  pintarJugadores();
+  pintarPanel();
+  actualizarUI();
+}
+
+function pintarSala() {
+  pantallaSala.classList.add('visible');
+  $('codigoSala').textContent = info.codigo;
+  const host = info.anfitrion, js = vista.jugadores;
+  $('listaSala').innerHTML = js.map((j, i) => `<li>
+      <span class="punto${info.conectados.includes(j.id) ? '' : ' off'}"></span>
+      <span class="nombre">${esc(j.nombre)}${j.id === vista.yo ? ' <small>(tú)</small>' : ''}</span>
+      ${host ? `<button data-mover="${esc(j.id)}" data-d="-1" aria-label="Subir" ${i === 0 ? 'disabled' : ''}>↑</button>
+                <button data-mover="${esc(j.id)}" data-d="1" aria-label="Bajar" ${i === js.length - 1 ? 'disabled' : ''}>↓</button>
+                ${j.id !== vista.yo ? `<button data-quitar="${esc(j.id)}" aria-label="Sacar de la sala">✕</button>` : ''}` : ''}
+    </li>`).join('');
+  $('notaSala').textContent = host
+    ? (js.length < 2 ? 'Esperando jugadores: compárteles el código.' : 'Ordénense como están sentados, en sentido horario.')
+    : 'Esperando a que quien creó la sala empiece…';
+  $('empezar').style.display = host ? '' : 'none';
+  $('empezar').disabled = js.length < 2;
+}
+
+function pintarJugadores() {
+  const v = vista;
+  const tieneTurno = v.fase === 'apuestas' ? v.turno : v.fase === 'direccion' ? v.iniciador : null;
+  $('jugadores').innerHTML = v.jugadores.map(j => {
+    const cls = [j.id === tieneTurno && 'turno', j.id === v.yo && 'yo', j.cantidad === 0 && 'fuera',
+      !info.conectados.includes(j.id) && 'off'].filter(Boolean).join(' ');
+    return `<div class="chip ${cls}"><span class="nombre">${esc(j.nombre)}</span>
+      <span class="n">${j.cantidad}${j.reserva ? `<small>+${j.reserva}</small>` : ''}</span></div>`;
+  }).join('');
+  const turno = $('jugadores').querySelector('.turno');
+  if (turno) turno.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+}
+
+function textoEstadoApuesta() {
+  const v = vista, total = `<small> · ${totalDados(v)} dados en la mesa</small>`;
+  if (v.salpicon) return `${nombreDe(v.salpicon.de)} declaró <em>¡salpicón!</em>${v.apuesta ? ` Sigue <em>${textoApuesta(v.apuesta)}</em>` : ''}${total}`;
+  if (v.apuesta) return `<em>${textoApuesta(v.apuesta)}</em> <small>de ${nombreDe(v.apuesta.de)}</small>${total}`;
+  return `${nombreDe(v.iniciador)} abre la ronda ${v.direccion === -1 ? '↺' : '↻'}${total}`;
+}
+
+function selectorHTML() {
+  const v = vista, yo = jugadorDe(v.yo), total = totalDados(v);
+  const clave = `${v.ronda}:${JSON.stringify(v.apuesta)}`;
+  if (sel.clave !== clave) {
+    // propuesta inicial: lo mínimo sobre la apuesta vigente
+    sel.clave = clave;
+    const prefer = [v.apuesta?.valor ?? 2, 2, 3, 4, 5, 6, 1];
+    sel.valor = prefer.find(val => cantidadMinima(v.apuesta, val) <= total) ?? 2;
+    sel.cantidad = cantidadMinima(v.apuesta, sel.valor);
+  }
+  const min = cantidadMinima(v.apuesta, sel.valor);
+  const valida = esApuestaValida(v.apuesta, sel, total);
+  const puede = {
+    dudar: !!(v.apuesta || v.salpicon),
+    cazar: !!v.apuesta && !v.salpicon,
+    salpicon: yo.cantidad === MAX && !yo.salpicon && !v.salpicon,
+  };
+  return `<div class="valores">${[1, 2, 3, 4, 5, 6].map(val =>
+      `<button data-valor="${val}" aria-pressed="${sel.valor === val}" ${cantidadMinima(v.apuesta, val) <= total ? '' : 'disabled'}>${dadoHTML(val, 'chico')}${NOMBRES[val]}</button>`).join('')}</div>
+    <div class="cantidad">
+      <button data-cant="-1" aria-label="Menos" ${sel.cantidad <= min ? 'disabled' : ''}>−</button>
+      <span class="n">${sel.cantidad}</span>
+      <button data-cant="1" aria-label="Más" ${sel.cantidad >= total ? 'disabled' : ''}>+</button>
+    </div>
+    <button class="boton-oro ancho" data-apostar ${valida ? '' : 'disabled'}>Apostar ${valida ? textoApuesta(sel) : ''}</button>
+    <div class="jugadas">
+      ${['dudar', 'cazar', 'salpicon'].map(t => `<button class="boton${armado === t ? ' armado' : ''}" data-j="${t}" ${puede[t] ? '' : 'disabled'}>${
+        armado === t ? '¿Seguro?' : { dudar: 'Dudar', cazar: 'Cazar', salpicon: 'Salpicón' }[t]}</button>`).join('')}
+    </div>`;
+}
+
+function tiradaInicialHTML() {
+  const ini = vista.inicial;
+  return `<p class="titulo">Tirada inicial: empieza <em>${nombreDe(ini.ganador)}</em></p>` +
+    ini.tiradas.map((t, i) => `<div class="fila-j" style="margin-bottom:10px">${i ? '<small>Desempate:</small>' : ''}${
+      t.map(x => `<span class="tirada">${nombreDe(x.id)} ${dadoHTML(x.valor, 'chico')}</span>`).join('')}</div>`).join('');
+}
+
+function mesaHTML() {
+  const v = vista, r = v.resultado;
+  const marca = (j, d) => {
+    if (r.tipo === 'salpicon') return j.id === r.contra ? 'cuenta' : 'apaga';
+    const val = r.apuesta.valor;
+    return d === val || (val !== 1 && d === 1) ? 'cuenta' : 'apaga';
+  };
+  return `<div class="mesa-rev">${v.jugadores.filter(j => j.dados.length).map(j =>
+    `<div class="fila-j"><span class="nombre">${esc(j.nombre)}</span><span class="dados">${
+      j.dados.map(d => dadoHTML(d, marca(j, d))).join('')}</span></div>`).join('')}</div>`;
+}
+
+function pintarPanel() {
+  const v = vista, yo = jugadorDe(v.yo);
+  let h = '';
+  if (v.fase === 'direccion') {
+    if (v.ronda === 1 && v.inicial) h += tiradaInicialHTML();
+    if (v.ciega) h += `<p class="titulo"><em>Ronda ciega:</em> solo ven sus dados los que tienen 1</p>`;
+    h += v.iniciador === v.yo
+      ? `<p class="titulo">Inicias tú. ¿Hacia dónde va la ronda?</p>
+         <div class="fila"><button class="boton" data-dir="1">↻ Horario</button><button class="boton" data-dir="-1">↺ Antihorario</button></div>`
+      : `<p class="titulo"><small>${nombreDe(v.iniciador)} inicia y elige la dirección…</small></p>`;
+  } else if (v.fase === 'apuestas') {
+    h += `<p class="titulo">${textoEstadoApuesta()}</p>`;
+    if (v.turno === v.yo && yo?.cantidad > 0) h += selectorHTML();
+    else h += `<p class="titulo"><small>Turno de</small> <em>${nombreDe(v.turno)}</em></p>`;
+  } else if (v.fase === 'revelar') {
+    h += `<p class="titulo">${esc(textoResultado(v))}</p>${mesaHTML()}
+      <button class="boton-oro ancho" data-sig>${v.ganador != null ? 'Ver ganador' : 'Siguiente ronda'}</button>`;
+  } else if (v.fase === 'fin') {
+    h += `<p class="titulo">🏆 <em>${nombreDe(v.ganador)}</em> ganó la partida</p>` + (info.anfitrion
+      ? `<button class="boton-oro ancho" data-otra>Otra partida</button>`
+      : `<p class="titulo"><small>Quien creó la sala puede empezar otra partida.</small></p>`);
+  }
+  panel.innerHTML = h;
+  const alto = panel.offsetHeight;
+  if (alto !== altoPanel) { altoPanel = alto; document.documentElement.style.setProperty('--alto-panel', alto + 'px'); encuadrar(); }
+}
+
+panel.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled || !red || !vista) return;
+  const d = b.dataset;
+  if (d.dir) red.jugar({ tipo: 'direccion', dir: +d.dir });
+  else if (d.valor) { sel.valor = +d.valor; sel.cantidad = cantidadMinima(vista.apuesta, sel.valor); pintarPanel(); }
+  else if (d.cant) {
+    const min = cantidadMinima(vista.apuesta, sel.valor), max = totalDados(vista);
+    sel.cantidad = Math.max(min, Math.min(max, sel.cantidad + +d.cant)); pintarPanel();
+  }
+  else if ('apostar' in d) red.jugar({ tipo: 'apostar', cantidad: sel.cantidad, valor: sel.valor });
+  else if (d.j) {
+    // dudar, cazar y salpicón piden un segundo toque para confirmar
+    clearTimeout(timerArmado);
+    if (armado !== d.j) { armado = d.j; timerArmado = setTimeout(() => { armado = null; vista && pintarPanel(); }, 2500); pintarPanel(); return; }
+    armado = null; red.jugar({ tipo: d.j });
+  }
+  else if ('sig' in d) red.jugar({ tipo: 'siguiente' });
+  else if ('otra' in d) { rondaMostrada = null; red.jugar({ tipo: 'empezar' }); }
+});
+
+// ---------- Arranque ----------
+const sesion = sesionGuardada();
+const salaURL = new URLSearchParams(location.search).get('sala');
+if (sesion && sesion.nombre && sesion.codigo && !(salaURL && salaURL.toUpperCase() !== sesion.codigo)) {
+  conectar(sesion.rol, sesion.nombre, sesion.codigo);
+} else {
+  if (salaURL) codigoEl.value = salaURL.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  mostrarInicio();
+}
 actualizarUI();
 </script>
 </body>

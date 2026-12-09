@@ -1,0 +1,253 @@
+// Pruebas del motor de reglas: node --test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  esApuestaValida, cantidadMinima, contar, esSalpicon, crearPartida, agregarJugador,
+  empezar, jugar, vistaPara, siguiente, textoResultado,
+} from './reglas.js';
+
+const ap = (cantidad, valor) => ({ cantidad, valor });
+
+test('3.3 subir apuestas normales (ejemplos de tres cuatros)', () => {
+  const actual = ap(3, 4);
+  assert.ok(esApuestaValida(actual, ap(4, 4)));
+  assert.ok(esApuestaValida(actual, ap(5, 4)));
+  assert.ok(esApuestaValida(actual, ap(3, 5)));
+  assert.ok(esApuestaValida(actual, ap(3, 6)));
+  assert.ok(esApuestaValida(actual, ap(4, 2)));
+  assert.ok(!esApuestaValida(actual, ap(3, 4)));
+  assert.ok(!esApuestaValida(actual, ap(2, 5)));
+  assert.ok(!esApuestaValida(actual, ap(3, 3)));
+});
+
+test('3.4 tabla de ases mínimos', () => {
+  const tabla = { 1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 4, 7: 4, 8: 5 };
+  for (const [n, ases] of Object.entries(tabla)) {
+    assert.equal(cantidadMinima(ap(+n, 3), 1), ases, `${n} de algo`);
+    assert.ok(esApuestaValida(ap(+n, 3), ap(ases, 1)));
+    assert.ok(!esApuestaValida(ap(+n, 3), ap(ases - 1, 1)));
+  }
+});
+
+test('3.5 y 3.6 subir dentro de ases y salir de ases', () => {
+  assert.ok(esApuestaValida(ap(3, 1), ap(4, 1)));
+  assert.ok(!esApuestaValida(ap(3, 1), ap(3, 1)));
+  assert.ok(esApuestaValida(ap(3, 1), ap(7, 2)));
+  assert.ok(esApuestaValida(ap(3, 1), ap(7, 6)));
+  assert.ok(esApuestaValida(ap(3, 1), ap(8, 2)));
+  assert.ok(!esApuestaValida(ap(3, 1), ap(6, 6)));
+});
+
+test('primera apuesta libre y tope de dados en mesa', () => {
+  assert.ok(esApuestaValida(null, ap(1, 1)));
+  assert.ok(esApuestaValida(null, ap(2, 5), 10));
+  assert.ok(!esApuestaValida(null, ap(11, 5), 10));
+  assert.ok(!esApuestaValida(null, ap(0, 5)));
+  assert.ok(!esApuestaValida(null, ap(2, 7)));
+});
+
+test('contar con comodín, salvo en ases', () => {
+  const d = [1, 4, 4, 2, 1, 6];
+  assert.equal(contar(d, 4), 4);
+  assert.equal(contar(d, 1), 2);
+  assert.equal(contar(d, 3), 2);
+});
+
+test('salpicón: cinco valores distintos', () => {
+  assert.ok(esSalpicon([1, 2, 3, 4, 5]));
+  assert.ok(esSalpicon([6, 2, 3, 4, 5]));
+  assert.ok(!esSalpicon([1, 2, 3, 4, 4]));
+  assert.ok(!esSalpicon([1, 2, 3, 4]));
+});
+
+// Partida de prueba con dados puestos a mano
+function partida(n = 3) {
+  const p = crearPartida();
+  for (let i = 0; i < n; i++) agregarJugador(p, 'j' + i, 'J' + i);
+  let k = 0;
+  empezar(p, () => (k++ * 0.37) % 1);
+  return p;
+}
+function preparar(p, dados, iniciador = 'j0', dir = 1) {
+  p.jugadores.forEach((j, i) => { j.dados = dados[i]; j.cantidad = dados[i].length; });
+  p.iniciador = p.turno = iniciador;
+  p.fase = 'direccion';
+  jugar(p, iniciador, { tipo: 'direccion', dir });
+}
+
+test('tirada inicial: empate se desempata solo entre empatados', () => {
+  const p = crearPartida();
+  ['a', 'b', 'c'].forEach(id => agregarJugador(p, id, id));
+  const seq = [5, 5, 2, 3, 6].map(v => (v - 1) / 6 + 0.01);
+  let k = 0;
+  empezar(p, () => seq[k++] ?? 0.1);
+  assert.equal(p.inicial.tiradas.length, 2);
+  assert.deepEqual(p.inicial.tiradas[1].map(t => t.id), ['a', 'b']);
+  assert.equal(p.inicial.ganador, 'b');
+  assert.equal(p.iniciador, 'b');
+  assert.equal(p.fase, 'direccion');
+});
+
+test('dirección y turnos (horario y antihorario)', () => {
+  const p = partida(3);
+  preparar(p, [[2], [3], [4]], 'j0', -1);
+  assert.equal(siguiente(p, 'j0'), 'j2');
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 1, valor: 2 });
+  assert.equal(p.turno, 'j2');
+  assert.throws(() => jugar(p, 'j1', { tipo: 'dudar' }), /No es tu turno/);
+});
+
+test('dudar: apuesta correcta pierde el que duda y él inicia', () => {
+  const p = partida(2);
+  preparar(p, [[4, 4, 1, 2, 3], [4, 5, 6, 6, 6]]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 4, valor: 4 });   // hay 4 (tres cuatros + un as)
+  jugar(p, 'j1', { tipo: 'dudar' });
+  assert.equal(p.fase, 'revelar');
+  assert.equal(p.resultado.hay, 4);
+  assert.equal(p.resultado.perdedor, 'j1');
+  assert.equal(p.jugadores[1].cantidad, 4);
+  assert.equal(p.resultado.inicia, 'j1');
+  assert.match(textoResultado(p), /J1 dudó 4 cuadras de J0 y había 4 cuadras\. J1 pierde un dado/);
+  jugar(p, 'j0', { tipo: 'siguiente' });
+  assert.equal(p.fase, 'direccion');
+  assert.equal(p.iniciador, 'j1');
+  assert.equal(p.jugadores[1].dados.length, 4);
+});
+
+test('dudar: apuesta incorrecta pierde el que apostó', () => {
+  const p = partida(2);
+  preparar(p, [[2, 2, 3, 3, 5], [6, 6, 6, 5, 5]]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 2, valor: 1 });
+  jugar(p, 'j1', { tipo: 'dudar' });
+  assert.equal(p.resultado.perdedor, 'j0');
+  assert.equal(p.jugadores[0].cantidad, 4);
+});
+
+test('cazar exacto con 5 dados da reserva, y la reserva protege la próxima pérdida', () => {
+  const p = partida(2);
+  preparar(p, [[3, 3, 2, 2, 2], [3, 1, 6, 6, 6]]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 4, valor: 3 });
+  jugar(p, 'j1', { tipo: 'cazar' });
+  assert.equal(p.resultado.verdad, true);
+  assert.equal(p.jugadores[1].cantidad, 5);
+  assert.equal(p.jugadores[1].reserva, 1);
+  assert.equal(p.resultado.inicia, 'j1');
+  assert.match(textoResultado(p), /guarda un dado de reserva/);
+
+  jugar(p, 'j1', { tipo: 'siguiente' });
+  preparar(p, [[2, 2, 2, 2, 2], [6, 6, 6, 6, 6]], 'j1');
+  jugar(p, 'j1', { tipo: 'apostar', cantidad: 3, valor: 4 });
+  jugar(p, 'j0', { tipo: 'dudar' });
+  assert.equal(p.resultado.perdedor, 'j1');
+  assert.equal(p.resultado.efecto, 'reserva');
+  assert.equal(p.jugadores[1].cantidad, 5);
+  assert.equal(p.jugadores[1].reserva, 0);
+});
+
+test('cazar con menos de 5 gana un dado; cazar mal pierde y el cazador inicia', () => {
+  const p = partida(2);
+  preparar(p, [[2, 2, 2], [2, 5]]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 4, valor: 2 });
+  jugar(p, 'j1', { tipo: 'cazar' });
+  assert.equal(p.jugadores[1].cantidad, 3);
+
+  jugar(p, 'j1', { tipo: 'siguiente' });
+  preparar(p, [[2, 2, 2], [3, 5, 6]], 'j1');
+  jugar(p, 'j1', { tipo: 'apostar', cantidad: 2, valor: 2 });
+  jugar(p, 'j0', { tipo: 'cazar' });
+  assert.equal(p.resultado.perdedor, 'j0');
+  assert.equal(p.jugadores[0].cantidad, 2);
+  assert.equal(p.resultado.inicia, 'j0');
+});
+
+test('salpicón: el siguiente no puede cazar; dudar salpicón verdadero pierde quien duda', () => {
+  const p = partida(3);
+  preparar(p, [[1, 2, 3, 4, 5], [6, 6, 6, 6, 6], [2, 2, 2, 2, 2]]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 3, valor: 6 });
+  jugar(p, 'j1', { tipo: 'salpicon' });
+  assert.throws(() => jugar(p, 'j2', { tipo: 'cazar' }), /salpicón/);
+  assert.throws(() => jugar(p, 'j2', { tipo: 'apostar', cantidad: 3, valor: 5 }), /no sube/);
+  jugar(p, 'j2', { tipo: 'apostar', cantidad: 4, valor: 6 });
+  assert.equal(p.salpicon, null);
+  jugar(p, 'j0', { tipo: 'cazar' });                 // ya se puede cazar otra vez: hay 5 senas
+  assert.equal(p.resultado.verdad, false);
+});
+
+test('dudar salpicón verdadero: pierde quien duda', () => {
+  const p = partida(2);
+  preparar(p, [[1, 2, 3, 4, 5], [6, 6, 6, 6, 6]]);
+  jugar(p, 'j0', { tipo: 'salpicon' });
+  jugar(p, 'j1', { tipo: 'dudar' });
+  assert.equal(p.resultado.verdad, true);
+  assert.equal(p.resultado.perdedor, 'j1');
+  assert.equal(p.jugadores[0].cantidad, 5);          // el salpicón verdadero no gana dado
+});
+
+test('salpicón falso: pierde quien lo declaró', () => {
+  const p = partida(2);
+  preparar(p, [[1, 2, 3, 4, 4], [6, 6, 6, 6, 6]]);
+  jugar(p, 'j0', { tipo: 'salpicon' });
+  assert.throws(() => jugar(p, 'j1', { tipo: 'salpicon' }), /solo se puede dudar o subir/);
+  jugar(p, 'j1', { tipo: 'dudar' });
+  assert.equal(p.resultado.tipo, 'salpicon');
+  assert.equal(p.resultado.verdad, false);
+  assert.equal(p.resultado.perdedor, 'j0');
+  assert.match(textoResultado(p), /era falso/);
+});
+
+test('salpicón: solo con 5 dados y una vez por ronda', () => {
+  const p = partida(2);
+  preparar(p, [[1, 2, 3, 4, 5], [6, 6, 6, 6]]);
+  jugar(p, 'j0', { tipo: 'salpicon' });
+  assert.throws(() => jugar(p, 'j1', { tipo: 'salpicon' }), /./);
+  jugar(p, 'j1', { tipo: 'apostar', cantidad: 2, valor: 3 });
+  assert.throws(() => jugar(p, 'j0', { tipo: 'salpicon' }), /Ya declaraste/);
+});
+
+test('ronda ciega por pérdida del segundo dado', () => {
+  const p = partida(3);
+  preparar(p, [[2, 3], [4, 4, 4], [5, 5]]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 3, valor: 4 });
+  jugar(p, 'j1', { tipo: 'apostar', cantidad: 4, valor: 4 });
+  jugar(p, 'j2', { tipo: 'dudar' });              // hay 3 cuadras: pierde j1 (3 → 2), no es ciega
+  assert.equal(p.resultado.ciega, false);
+  jugar(p, 'j0', { tipo: 'siguiente' });
+  preparar(p, [[2, 3], [4, 4], [5, 5]], 'j1');
+  jugar(p, 'j1', { tipo: 'apostar', cantidad: 3, valor: 4 });
+  jugar(p, 'j2', { tipo: 'dudar' });              // hay 2: pierde j1 (2 → 1) → ciega
+  assert.equal(p.resultado.ciega, true);
+  jugar(p, 'j0', { tipo: 'siguiente' });
+  assert.equal(p.ciega, true);
+  assert.equal(p.iniciador, 'j1');
+  assert.deepEqual(vistaPara(p, 'j0').jugadores[0].dados, [0, 0]);
+  assert.equal(vistaPara(p, 'j1').jugadores[1].dados.length, 1);
+  assert.notEqual(vistaPara(p, 'j1').jugadores[1].dados[0], 0);
+});
+
+test('vista: los dados ajenos van ocultos hasta revelar', () => {
+  const p = partida(2);
+  preparar(p, [[2, 3], [4, 5]]);
+  const v = vistaPara(p, 'j0');
+  assert.deepEqual(v.jugadores[0].dados, [2, 3]);
+  assert.deepEqual(v.jugadores[1].dados, [0, 0]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 1, valor: 2 });
+  jugar(p, 'j1', { tipo: 'dudar' });
+  assert.deepEqual(vistaPara(p, 'j0').jugadores[1].dados, [4, 5]);
+});
+
+test('eliminación, salto de turno y ganador', () => {
+  const p = partida(3);
+  preparar(p, [[2], [3, 3], [4, 4]]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 2, valor: 2 });
+  jugar(p, 'j1', { tipo: 'dudar' });                // hay 1 pato: j0 eliminado
+  assert.equal(p.resultado.efecto, 'eliminado');
+  assert.equal(p.resultado.inicia, 'j1');           // j0 no puede iniciar
+  jugar(p, 'j1', { tipo: 'siguiente' });
+  preparar(p, [[], [3], [4]], 'j1');
+  assert.equal(siguiente(p, 'j2'), 'j1');           // se salta a j0
+  jugar(p, 'j1', { tipo: 'apostar', cantidad: 2, valor: 3 });
+  jugar(p, 'j2', { tipo: 'dudar' });                // hay 1: j1 eliminado
+  assert.equal(p.ganador, 'j2');
+  jugar(p, 'j2', { tipo: 'siguiente' });
+  assert.equal(p.fase, 'fin');
+});
