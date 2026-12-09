@@ -278,6 +278,10 @@
   <div class="online-only">
     <h2>Sala <span id="codigoMenu"></span></h2>
     <p>El app lleva los dados, los turnos y las reglas. Si se corta la conexión, vuelve a abrir el app y se reconecta solo.</p>
+    <div id="sacarMenu">
+      <p>Si a alguien se le murió el celular o se fue, sácalo: la ronda se vuelve a repartir sin él.</p>
+      <ul class="lista" id="listaMenu" style="margin-bottom: 14px"></ul>
+    </div>
   </div>
   <div class="acciones">
     <button id="inicial" class="solo-only">Tirada inicial</button>
@@ -684,9 +688,13 @@ function actualizarUI() {
   }[estado];
 }
 
+let bajandoParaAgitar = false;
+const vasoOcupado = () => estado === 'agitando' || bajandoParaAgitar;
+
 function agitar(n = cantidad, inicial = false, preset = null) {
-  if (cantidad === 0 || estado === 'agitando') return;
+  if (cantidad === 0 || vasoOcupado()) return;
   const empezar = () => {
+    bajandoParaAgitar = false;
     estado = 'agitando';
     giroObjetivo = 0;                          // el vaso siempre agita apoyado en la mesa
     agitarHasta = performance.now() + 1000;
@@ -703,7 +711,7 @@ function agitar(n = cantidad, inicial = false, preset = null) {
     }, 1000);
   };
   // Si el vaso está levantado, primero baja y después se agita
-  if (giro > 3) { giroObjetivo = 0; estado = 'listo'; actualizarUI(); setTimeout(empezar, 450); }
+  if (giro > 3) { bajandoParaAgitar = true; giroObjetivo = 0; estado = 'listo'; actualizarUI(); setTimeout(empezar, 450); }
   else empezar();
 }
 
@@ -804,7 +812,7 @@ function sonidoAgitar() {
 // =====================================================================
 const pantallaInicio = $('inicio'), pantallaSala = $('sala'), panel = $('panel');
 const nombreEl = $('nombre'), codigoEl = $('codigo');
-let vista = null, info = null, rondaMostrada = null, armado = null, timerArmado;
+let vista = null, info = null, rondaMostrada = null, armado = null, timerArmado, timerVaso;
 const sel = { cantidad: 1, valor: 2, clave: '' };   // la apuesta que estoy armando
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -896,16 +904,38 @@ $('listaSala').addEventListener('click', e => {
   if (b.dataset.mover) red.jugar({ tipo: 'mover', id: b.dataset.mover, delta: +b.dataset.d });
   if (b.dataset.quitar) red.jugar({ tipo: 'quitar', id: b.dataset.quitar });
 });
+$('listaMenu').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !red || !vista) return;
+  if (!confirm(`¿Sacar a ${jugadorDe(b.dataset.quitar)?.nombre ?? 'este jugador'} de la partida?`)) return;
+  red.jugar({ tipo: 'quitar', id: b.dataset.quitar });
+  abrirMenu(false);
+});
+
+/** En el menú, quien creó la sala puede sacar a alguien con la partida empezada. */
+function pintarMenu() {
+  const otros = info?.anfitrion && vista.fase !== 'sala' && vista.fase !== 'fin'
+    ? vista.jugadores.filter(j => j.id !== vista.yo && j.cantidad > 0) : [];
+  $('sacarMenu').style.display = otros.length ? '' : 'none';
+  $('listaMenu').innerHTML = otros.map(j => `<li>
+      <span class="punto${info.conectados.includes(j.id) ? '' : ' off'}"></span>
+      <span class="nombre">${esc(j.nombre)} <small>${info.conectados.includes(j.id) ? '' : 'desconectado'}</small></span>
+      <button data-quitar="${esc(j.id)}" aria-label="Sacar de la partida">✕</button></li>`).join('');
+}
 
 // ---------- Llega un estado nuevo de la partida ----------
 function recibirEstado(v, inf) {
   vista = v; info = inf;
   $('codigoMenu').textContent = inf.codigo;
+  pintarMenu();
   if (v.fase === 'sala') { pintarSala(); return; }
   pantallaSala.classList.remove('visible');
 
   const yo = jugadorDe(v.yo);
-  if (yo) {
+  clearTimeout(timerVaso);
+  if (yo && vasoOcupado()) {
+    // el vaso todavía se está agitando: el estado nuevo se aplica cuando termine
+    timerVaso = setTimeout(() => vista && recibirEstado(vista, info), 400);
+  } else if (yo) {
     cantidad = yo.cantidad; reserva = yo.reserva; ciega = !!v.ciega;
     const jugando = v.fase === 'direccion' || v.fase === 'apuestas';
     if (jugando && rondaMostrada !== v.ronda && yo.dados.length) {
@@ -914,7 +944,7 @@ function recibirEstado(v, inf) {
       const veo = yo.dados.every(d => d > 0);
       agitar(yo.dados.length, false, veo ? yo.dados : []);
     }
-    if ((v.fase === 'revelar' || v.fase === 'fin') && yo.dados.length && estado !== 'agitando') {
+    if ((v.fase === 'revelar' || v.fase === 'fin') && yo.dados.length && !vasoOcupado()) {
       rondaMostrada = v.ronda;
       if (valores.join() !== yo.dados.join()) { valores = yo.dados.slice(); ponerDados(); }
       if (estado !== 'destapado') { estado = 'destapado'; giroObjetivo = GIRO_FUERA; vibrar(40); }
@@ -1028,8 +1058,11 @@ function pintarPanel() {
     if (v.turno === v.yo && yo?.cantidad > 0) h += selectorHTML();
     else h += `<p class="titulo"><small>Turno de</small> <em>${nombreDe(v.turno)}</em></p>`;
   } else if (v.fase === 'revelar') {
-    h += `<p class="titulo">${esc(textoResultado(v))}</p>${mesaHTML()}
-      <button class="boton-oro ancho" data-sig>${v.ganador != null ? 'Ver ganador' : 'Siguiente ronda'}</button>`;
+    const r = v.resultado;
+    h += `<p class="titulo">${esc(textoResultado(v))}</p>${mesaHTML()}` +
+      (v.ganador != null || v.yo === r.inicia || info.anfitrion
+        ? `<button class="boton-oro ancho" data-sig>${v.ganador != null ? 'Ver ganador' : 'Siguiente ronda'}</button>`
+        : `<p class="titulo"><small>${nombreDe(r.inicia)} pasa a la siguiente ronda cuando todos hayan visto</small></p>`);
   } else if (v.fase === 'fin') {
     h += `<p class="titulo">🏆 <em>${nombreDe(v.ganador)}</em> ganó la partida</p>` + (info.anfitrion
       ? `<button class="boton-oro ancho" data-otra>Otra partida</button>`

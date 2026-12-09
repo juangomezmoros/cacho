@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   esApuestaValida, cantidadMinima, contar, esSalpicon, crearPartida, agregarJugador,
-  empezar, jugar, vistaPara, siguiente, textoResultado,
+  empezar, jugar, vistaPara, siguiente, textoResultado, quitarJugador,
 } from './reglas.js';
 
 const ap = (cantidad, valor) => ({ cantidad, valor });
@@ -108,7 +108,7 @@ test('dudar: apuesta correcta pierde el que duda y él inicia', () => {
   assert.equal(p.jugadores[1].cantidad, 4);
   assert.equal(p.resultado.inicia, 'j1');
   assert.match(textoResultado(p), /J1 dudó 4 cuadras de J0 y había 4 cuadras\. J1 pierde un dado/);
-  jugar(p, 'j0', { tipo: 'siguiente' });
+  jugar(p, 'j1', { tipo: 'siguiente' });
   assert.equal(p.fase, 'direccion');
   assert.equal(p.iniciador, 'j1');
   assert.equal(p.jugadores[1].dados.length, 4);
@@ -211,12 +211,12 @@ test('ronda ciega por pérdida del segundo dado', () => {
   jugar(p, 'j1', { tipo: 'apostar', cantidad: 4, valor: 4 });
   jugar(p, 'j2', { tipo: 'dudar' });              // hay 3 cuadras: pierde j1 (3 → 2), no es ciega
   assert.equal(p.resultado.ciega, false);
-  jugar(p, 'j0', { tipo: 'siguiente' });
+  jugar(p, 'j1', { tipo: 'siguiente' });
   preparar(p, [[2, 3], [4, 4], [5, 5]], 'j1');
   jugar(p, 'j1', { tipo: 'apostar', cantidad: 3, valor: 4 });
   jugar(p, 'j2', { tipo: 'dudar' });              // hay 2: pierde j1 (2 → 1) → ciega
   assert.equal(p.resultado.ciega, true);
-  jugar(p, 'j0', { tipo: 'siguiente' });
+  jugar(p, 'j1', { tipo: 'siguiente' });
   assert.equal(p.ciega, true);
   assert.equal(p.iniciador, 'j1');
   assert.deepEqual(vistaPara(p, 'j0').jugadores[0].dados, [0, 0]);
@@ -250,4 +250,57 @@ test('eliminación, salto de turno y ganador', () => {
   assert.equal(p.ganador, 'j2');
   jugar(p, 'j2', { tipo: 'siguiente' });
   assert.equal(p.fase, 'fin');
+});
+
+test('siguiente ronda: solo la pasa quien la inicia', () => {
+  const p = partida(3);
+  preparar(p, [[2, 2], [3, 3], [4, 4]]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 1, valor: 2 });
+  jugar(p, 'j1', { tipo: 'dudar' });                // apuesta correcta: pierde e inicia j1
+  assert.throws(() => jugar(p, 'j2', { tipo: 'siguiente' }), /quien la inicia/);
+  assert.equal(p.fase, 'revelar');
+  jugar(p, 'j1', { tipo: 'siguiente' });
+  assert.equal(p.fase, 'direccion');
+});
+
+test('sacar a un jugador a mitad de ronda: se reparte de nuevo sin él', () => {
+  const p = partida(3);
+  preparar(p, [[2, 2], [3, 3], [4, 4]]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 1, valor: 2 });   // turno de j1
+  const ronda = p.ronda;
+  quitarJugador(p, 'j1', () => 0.5);
+  assert.equal(p.jugadores[1].cantidad, 0);
+  assert.equal(p.jugadores[1].dados.length, 0);
+  assert.equal(p.fase, 'direccion');
+  assert.equal(p.ronda, ronda + 1);                 // ronda nueva: los celulares vuelven a agitar
+  assert.equal(p.iniciador, 'j0');
+  assert.equal(p.apuesta, null);
+  jugar(p, 'j0', { tipo: 'direccion', dir: 1 });
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 1, valor: 2 });
+  assert.equal(p.turno, 'j2');                      // se salta al que salió
+});
+
+test('sacar a quien inicia o a quien debía pasar la ronda', () => {
+  const p = partida(3);
+  preparar(p, [[2, 2], [3, 3], [4, 4]]);
+  p.fase = 'direccion'; p.iniciador = 'j0';
+  quitarJugador(p, 'j0', () => 0.5);
+  assert.equal(p.iniciador, 'j1');
+
+  const q = partida(3);
+  preparar(q, [[2, 2], [3, 3], [4, 4]]);
+  jugar(q, 'j0', { tipo: 'apostar', cantidad: 1, valor: 2 });
+  jugar(q, 'j1', { tipo: 'dudar' });                // inicia j1
+  quitarJugador(q, 'j1');
+  assert.equal(q.resultado.inicia, 'j2');
+  jugar(q, 'j2', { tipo: 'siguiente' });
+  assert.equal(q.iniciador, 'j2');
+});
+
+test('sacar al penúltimo termina la partida', () => {
+  const p = partida(2);
+  preparar(p, [[2, 2], [3, 3]]);
+  quitarJugador(p, 'j1');
+  assert.equal(p.fase, 'fin');
+  assert.equal(p.ganador, 'j0');
 });

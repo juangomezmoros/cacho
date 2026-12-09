@@ -13,11 +13,19 @@ const NS = (new URLSearchParams(location.search).get('prueba') || '').replace(/\
 function guardarLS(k, v) { try { k += NS; v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 function leerLS(k) { try { return JSON.parse(localStorage.getItem(k + NS)); } catch { return null; } }
 
-/** Id fijo de este celular, para poder reconectarse a la misma silla. */
+const aleatorio = n => Array.from({ length: n }, () => Math.floor(rand() * 36).toString(36)).join('');
+
+/** Id fijo de este celular, para poder reconectarse a la misma silla. Lo ven todos. */
 export function miId() {
   let id = leerLS('cacho.id');
-  if (!id) { id = Array.from({ length: 12 }, () => Math.floor(rand() * 36).toString(36)).join(''); guardarLS('cacho.id', id); }
+  if (!id) { id = aleatorio(12); guardarLS('cacho.id', id); }
   return id;
+}
+/** Clave secreta de este celular: solo la conoce el anfitrión, y prueba que la silla es tuya. */
+function miClave() {
+  let c = leerLS('cacho.clave');
+  if (!c) { c = aleatorio(24); guardarLS('cacho.clave', c); }
+  return c;
 }
 
 export const sesionGuardada = () => leerLS('cacho.sesion');
@@ -34,8 +42,10 @@ export function crearSala({ nombre, codigo, alCambiar, alAviso }) {
   hayPeer();
   const yo = miId();
   const guardada = codigo && leerLS('cacho.partida');
-  let p = guardada && guardada.codigo === codigo ? guardada.p : crearPartida();
   const recuperando = !!(guardada && guardada.codigo === codigo);
+  let p = recuperando ? guardada.p : crearPartida();
+  const claves = (recuperando && guardada.claves) || {};   // id del jugador → su clave secreta
+  const codigoNuevo = !codigo;
   codigo = codigo || nuevoCodigo();
   if (!p.jugadores.some(j => j.id === yo)) agregarJugador(p, yo, nombre);
   guardarLS('cacho.sesion', { rol: 'anfitrion', codigo, nombre });
@@ -56,7 +66,7 @@ export function crearSala({ nombre, codigo, alCambiar, alAviso }) {
     peer.on('disconnected', () => { if (!cerrado) try { peer.reconnect(); } catch {} });
     peer.on('error', e => {
       if (cerrado) return;
-      if (e.type === 'unavailable-id' && !recuperando && p.fase === 'sala' && p.jugadores.length === 1) {
+      if (e.type === 'unavailable-id' && codigoNuevo && p.fase === 'sala' && p.jugadores.length === 1) {
         codigo = nuevoCodigo();                       // el código ya existía: otro
         guardarLS('cacho.sesion', { rol: 'anfitrion', codigo, nombre });
         peer.destroy(); abrir(); return;
@@ -72,12 +82,19 @@ export function crearSala({ nombre, codigo, alCambiar, alAviso }) {
   function recibir(conn, msg) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.t === 'hola') {
-      try { agregarJugador(p, String(msg.id), msg.nombre); }
-      catch (e) { conn.send({ t: 'error', msg: e.message, fatal: true }); setTimeout(() => conn.close(), 500); return; }
-      const vieja = conns.get(msg.id);
+      const id = String(msg.id), clave = String(msg.clave || '');
+      const rechazar = texto => { conn.send({ t: 'error', msg: texto, fatal: true }); setTimeout(() => conn.close(), 500); };
+      // Los ids los ven todos: para volver a una silla hay que traer su clave secreta
+      if (id === yo || clave.length < 16 || (claves[id] && claves[id] !== clave)) {
+        rechazar('Ese puesto es de otro celular'); return;
+      }
+      try { agregarJugador(p, id, msg.nombre); }
+      catch (e) { rechazar(e.message); return; }
+      claves[id] = clave;
+      const vieja = conns.get(id);
       if (vieja && vieja !== conn) try { vieja.close(); } catch {}
-      conn.jugador = String(msg.id);
-      conns.set(conn.jugador, conn);
+      conn.jugador = id;
+      conns.set(id, conn);
       guardar(); difundir();
     } else if (msg.t === 'jugada' && conn.jugador) {
       const err = ejecutar(conn.jugador, msg.a);
@@ -93,17 +110,21 @@ export function crearSala({ nombre, codigo, alCambiar, alAviso }) {
         if (a.tipo === 'empezar') empezar(copia, rand);
         if (a.tipo === 'mover') moverJugador(copia, a.id, a.delta);
         if (a.tipo === 'quitar') {
-          quitarJugador(copia, a.id);
+          if (a.id === yo) throw new Error('No te puedes sacar a ti mismo');
+          quitarJugador(copia, a.id, rand);
           const c = conns.get(a.id);
-          if (c) { c.send({ t: 'error', msg: 'El anfitrión te sacó de la sala', fatal: true }); conns.delete(a.id); }
+          if (c) { c.send({ t: 'error', msg: 'Quien creó la sala te sacó de la partida', fatal: true }); conns.delete(a.id); }
         }
+      } else if (a && a.tipo === 'siguiente' && id === yo && copia.resultado) {
+        // quien creó la sala puede pasar la ronda por quien la inicia (por si se desconectó)
+        jugar(copia, copia.resultado.inicia, a, rand);
       } else jugar(copia, id, a, rand);
     } catch (e) { return e.message; }
     p = copia; guardar(); difundir();
     return null;
   }
 
-  function guardar() { guardarLS('cacho.partida', { codigo, p }); }
+  function guardar() { guardarLS('cacho.partida', { codigo, p, claves }); }
 
   function difundir() {
     const conectados = [yo, ...conns.keys()];
@@ -116,7 +137,12 @@ export function crearSala({ nombre, codigo, alCambiar, alAviso }) {
   return {
     get codigo() { return codigo; },
     jugar(a) { const err = ejecutar(yo, a); if (err) alAviso(err); },
-    salir() { cerrado = true; clearTimeout(timer); try { peer.destroy(); } catch {} olvidarSesion(); },
+    salir() {
+      cerrado = true; clearTimeout(timer); olvidarSesion();
+      // avisar a todos antes de cortar, para que no se queden buscando la sala
+      for (const c of conns.values()) try { c.open && c.send({ t: 'error', msg: 'Quien creó la sala la cerró', fatal: true }); } catch {}
+      setTimeout(() => { try { peer.destroy(); } catch {} }, 600);
+    },
   };
 }
 
@@ -148,7 +174,7 @@ export function unirse({ codigo, nombre, alCambiar, alAviso, alFatal }) {
     const mia = ++gen;
     try { conn && conn.close(); } catch {}
     conn = peer.connect(PREFIJO + codigo, { reliable: true, serialization: 'json' });
-    conn.on('open', () => { if (mia === gen) conn.send({ t: 'hola', id: yo, nombre }); });
+    conn.on('open', () => { if (mia === gen) conn.send({ t: 'hola', id: yo, clave: miClave(), nombre }); });
     conn.on('data', msg => {
       if (mia !== gen || !msg) return;
       if (msg.t === 'estado') alCambiar(msg.v, { conectados: msg.conectados, anfitrion: false, codigo });

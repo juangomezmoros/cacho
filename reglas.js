@@ -62,9 +62,29 @@ export function agregarJugador(p, id, nombre) {
   return j;
 }
 
-export function quitarJugador(p, id) {
-  if (p.fase !== 'sala') falla('No se puede sacar a nadie con la partida empezada');
-  p.jugadores = p.jugadores.filter(j => j.id !== id);
+/**
+ * Saca a un jugador. En la sala desaparece; con la partida empezada (por ejemplo,
+ * se le murió el celular) queda sin dados y, si la ronda estaba en juego, se
+ * vuelve a repartir sin él para que nadie quede esperando su turno.
+ */
+export function quitarJugador(p, id, rng = Math.random) {
+  if (p.fase === 'sala') { p.jugadores = p.jugadores.filter(j => j.id !== id); return; }
+  const j = jug(p, id);
+  if (!j || j.cantidad === 0) return;
+  const enJuego = p.fase === 'direccion' || p.fase === 'apuestas';
+  const iniciador = p.iniciador === id ? siguiente(p, id, p.direccion || 1) : p.iniciador;
+  j.cantidad = 0; j.reserva = 0; j.retirado = true;
+  if (enJuego) j.dados = [];
+  if (activos(p).length <= 1) {
+    p.ganador = activos(p)[0]?.id ?? null;
+    p.fase = 'fin';
+    return;
+  }
+  if (enJuego) nuevaRonda(p, iniciador, rng, false);
+  else if (p.fase === 'revelar' && p.resultado.inicia === id) {
+    p.resultado.inicia = siguiente(p, id, p.direccion || 1);
+    p.resultado.ciega = false;
+  }
 }
 
 /** Cambia el puesto en la mesa (el orden define horario y antihorario). */
@@ -153,6 +173,8 @@ export function jugar(p, id, a, rng = Math.random) {
   if (tipo === 'siguiente') {
     if (p.fase !== 'revelar') return;
     if (p.ganador != null || activos(p).length <= 1) { p.fase = 'fin'; return; }
+    // así nadie le quita a los demás la mesa revelada antes de tiempo
+    if (id !== p.resultado.inicia) falla('Pasa a la siguiente ronda quien la inicia');
     nuevaRonda(p, p.resultado.inicia, rng, p.resultado.ciega);
     return;
   }
