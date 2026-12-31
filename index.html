@@ -214,6 +214,27 @@
   .cantidad button:disabled { opacity: .3; }
   .cantidad .n { font-size: 34px; font-weight: 800; min-width: 50px; text-align: center; }
   .jugadas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .apuestas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .apuestas button {
+    height: 64px; padding: 0 6px; border-radius: 14px; border: 1px solid rgba(255,255,255,.16);
+    background: rgba(255,255,255,.07); color: var(--texto); cursor: pointer; font-family: inherit;
+    display: flex; align-items: center; justify-content: center; gap: 7px; position: relative;
+  }
+  .apuestas button .n { font-size: 26px; font-weight: 800; }
+  .apuestas button .v { font-size: 12px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .apuestas button .mias { position: absolute; top: 4px; right: 7px; font-size: 10px; font-weight: 700; color: var(--oro); }
+  .apuestas button:disabled { opacity: .25; }
+  .apuestas button.armado { border-color: var(--oro); background: rgba(216,180,106,.3); }
+  .apuestas button.armado .v { font-size: 13px; color: var(--oro); }
+  .subir { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 8px 0 0; font-size: 14px; font-weight: 700; color: var(--texto-suave); }
+  .subir button {
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2);
+    background: rgba(255,255,255,.06); color: var(--texto); font-size: 22px; cursor: pointer;
+  }
+  .subir button:disabled { opacity: .3; }
+  .subir span { min-width: 110px; text-align: center; }
+  .boton.mirar { width: 100%; margin-bottom: 10px; }
+  .boton.mirar.armado { background: #8f2a20; border-color: #ff8a80; }
   .jugadas button.armado { background: #8f2a20; border-color: #ff8a80; }
 
   .d {
@@ -318,10 +339,7 @@
   <div class="caja">
     <p class="sub" id="notaSala"></p>
     <ul class="lista" id="listaSala"></ul>
-    <div class="fila" id="agregarRobots">
-      <button class="boton" data-robot="logico">+ Robot lógico</button>
-      <button class="boton" data-robot="mentiroso">+ Robot mentiroso</button>
-    </div>
+    <button class="boton ancho" id="agregarRobot">+ Agregar robot</button>
     <button class="boton-oro ancho" id="empezar">Empezar</button>
     <button class="enlace" id="salirSala2">Salir de la sala</button>
   </div>
@@ -330,9 +348,9 @@
 <script type="module">
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { MAX, NOMBRES, NOMBRE1, textoApuesta, cantidadMinima, esApuestaValida, totalDados, textoResultado } from './reglas.js';
+import { MAX, NOMBRES, NOMBRE1, textoApuesta, cantidadMinima, esApuestaValida, totalDados, textoResultado, contar } from './reglas.js';
 import { crearSala, unirse, sesionGuardada } from './red.js';
-import { esRobot } from './robots.js';
+import { esRobot, PERFILES } from './robots.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('escena'), resumen = $('resumen'), pista = $('pista');
@@ -599,7 +617,10 @@ function soltar() {
   if (!arrastrando) return;
   arrastrando = false;
   if (!movio && estado === 'listo' && !red) agitar();
-  else if (!movio && estado === 'tapado' && !puedeMirar()) vibrar([20, 60, 20]);
+  else if (estado === 'tapado' && !puedeMirar()) {
+    vibrar([20, 60, 20]);
+    if (red) aviso('Ronda ciega: si quieres mirar, toca «Mirar mis dados» abajo. Te cuesta un dado al final.');
+  }
   if (estado === 'tapado') giroObjetivo = 0;   // al soltar, el vaso cae
   actualizarUI();
 }
@@ -818,7 +839,7 @@ function sonidoAgitar() {
 const pantallaInicio = $('inicio'), pantallaSala = $('sala'), panel = $('panel');
 const nombreEl = $('nombre'), codigoEl = $('codigo');
 let vista = null, info = null, rondaMostrada = null, armado = null, timerArmado, timerVaso;
-const sel = { cantidad: 1, valor: 2, clave: '' };   // la apuesta que estoy armando
+const sel = { extra: 0, armada: null, clave: '' };   // la apuesta que estoy armando
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dadoHTML = (v, cls = '') => v
@@ -904,10 +925,7 @@ $('compartir').addEventListener('click', async () => {
   } catch {}
 });
 $('empezar').addEventListener('click', () => red && red.jugar({ tipo: 'empezar' }));
-$('agregarRobots').addEventListener('click', e => {
-  const b = e.target.closest('button[data-robot]');
-  if (b && red) red.jugar({ tipo: 'robot', perfil: b.dataset.robot });
-});
+$('agregarRobot').addEventListener('click', () => red && red.jugar({ tipo: 'robot' }));
 $('listaSala').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !red) return;
   if (b.dataset.mover) red.jugar({ tipo: 'mover', id: b.dataset.mover, delta: +b.dataset.d });
@@ -945,13 +963,19 @@ function recibirEstado(v, inf) {
     // el vaso todavía se está agitando: el estado nuevo se aplica cuando termine
     timerVaso = setTimeout(() => vista && recibirEstado(vista, info), 400);
   } else if (yo) {
-    cantidad = yo.cantidad; reserva = yo.reserva; ciega = !!v.ciega;
+    cantidad = yo.cantidad; reserva = yo.reserva;
+    // en ronda ciega el vaso no se levanta, salvo que hayas pagado por mirar
+    ciega = !!v.ciega && yo.dados.some(d => d === 0);
     const jugando = v.fase === 'direccion' || v.fase === 'apuestas';
     if (jugando && rondaMostrada !== v.ronda && yo.dados.length) {
       // ronda nueva: el vaso se agita con los dados que mandó el anfitrión
       rondaMostrada = v.ronda;
       const veo = yo.dados.every(d => d > 0);
       agitar(yo.dados.length, false, veo ? yo.dados : []);
+    }
+    if (jugando && rondaMostrada === v.ronda && !valores.length && yo.dados.length && yo.dados.every(d => d > 0)) {
+      // miró en la ronda ciega: ahora sus dados están bajo el vaso
+      valores = yo.dados.slice(); ponerDados();
     }
     if (jugando && yo.cantidad === 0 && valores.length) {
       // quedó eliminado: se retira el último dado de la mesa
@@ -984,9 +1008,7 @@ function pintarSala() {
     : 'Esperando a que quien creó la sala empiece…';
   $('empezar').style.display = host ? '' : 'none';
   $('empezar').disabled = js.length < 2;
-  const faltan = ['logico', 'mentiroso'].filter(r => !js.some(j => j.id === 'robot-' + r));
-  $('agregarRobots').style.display = host && faltan.length && js.length < 6 ? '' : 'none';
-  $('agregarRobots').querySelectorAll('button').forEach(b => { b.style.display = faltan.includes(b.dataset.robot) ? '' : 'none'; });
+  $('agregarRobot').style.display = host && js.length < 6 ? '' : 'none';
 }
 
 function pintarJugadores() {
@@ -1009,35 +1031,49 @@ function textoEstadoApuesta() {
   return `${nombreDe(v.iniciador)} abre la ronda ${v.direccion === -1 ? '↺' : '↻'}${total}`;
 }
 
+const ORDEN_VALORES = [2, 3, 4, 5, 6, 1];
 function selectorHTML() {
   const v = vista, yo = jugadorDe(v.yo), total = totalDados(v);
-  const clave = `${v.ronda}:${JSON.stringify(v.apuesta)}`;
+  const clave = `${v.ronda}:${JSON.stringify(v.apuesta)}:${!!v.salpicon}`;
   if (sel.clave !== clave) {
-    // propuesta inicial: lo mínimo sobre la apuesta vigente
-    sel.clave = clave;
-    const prefer = [v.apuesta?.valor ?? 2, 2, 3, 4, 5, 6, 1];
-    sel.valor = prefer.find(val => cantidadMinima(v.apuesta, val) <= total) ?? 2;
-    sel.cantidad = cantidadMinima(v.apuesta, sel.valor);
+    // apuesta nueva en la mesa: se vuelve a lo mínimo (al abrir, algo razonable)
+    sel.clave = clave; sel.armada = null;
+    sel.extra = v.apuesta ? 0 : Math.max(0, Math.round(total / 6) - 1);
   }
-  const min = cantidadMinima(v.apuesta, sel.valor);
-  const valida = esApuestaValida(v.apuesta, sel, total);
+  const veo = yo.dados.length && yo.dados.every(d => d > 0);
+  const opciones = ORDEN_VALORES.map(val => ({ valor: val, cantidad: cantidadMinima(v.apuesta, val) + sel.extra }));
+  const maxExtra = Math.max(...ORDEN_VALORES.map(val => total - cantidadMinima(v.apuesta, val)));
   const puede = {
     dudar: !!(v.apuesta || v.salpicon),
     cazar: !!v.apuesta && !v.salpicon,
     salpicon: yo.cantidad === MAX && !yo.salpicon && !v.salpicon,
   };
-  return `<div class="valores">${[1, 2, 3, 4, 5, 6].map(val =>
-      `<button data-valor="${val}" aria-pressed="${sel.valor === val}" ${cantidadMinima(v.apuesta, val) <= total ? '' : 'disabled'}>${dadoHTML(val, 'chico')}${NOMBRES[val]}</button>`).join('')}</div>
-    <div class="cantidad">
-      <button data-cant="-1" aria-label="Menos" ${sel.cantidad <= min ? 'disabled' : ''}>−</button>
-      <span class="n">${sel.cantidad}</span>
-      <button data-cant="1" aria-label="Más" ${sel.cantidad >= total ? 'disabled' : ''}>+</button>
+  return `<div class="apuestas">${opciones.map(a => {
+      const clave = `${a.cantidad}:${a.valor}`, armada = sel.armada === clave;
+      const ok = esApuestaValida(v.apuesta, a, total);
+      const nombre = a.cantidad === 1 ? NOMBRE1[a.valor] : NOMBRES[a.valor];
+      return `<button data-apuesta="${clave}" class="${armada ? 'armado' : ''}" ${ok ? '' : 'disabled'} aria-label="Apostar ${textoApuesta(a)}">
+        ${veo ? `<span class="mias">tienes ${contar(yo.dados, a.valor)}</span>` : ''}
+        <span class="n">${a.cantidad}</span><span class="v">${dadoHTML(a.valor, 'chico')}${armada ? '¿Apuesto?' : nombre}</span></button>`;
+    }).join('')}</div>
+    <div class="subir">
+      <button data-extra="-1" aria-label="Apostar menos" ${sel.extra <= 0 ? 'disabled' : ''}>−</button>
+      <span>${!v.apuesta ? 'Cantidad' : sel.extra === 0 ? 'Lo mínimo para subir' : `${sel.extra} más que lo mínimo`}</span>
+      <button data-extra="1" aria-label="Apostar más" ${sel.extra >= maxExtra ? 'disabled' : ''}>+</button>
     </div>
-    <button class="boton-oro ancho" data-apostar ${valida ? '' : 'disabled'}>Apostar ${valida ? textoApuesta(sel) : ''}</button>
     <div class="jugadas">
       ${['dudar', 'cazar', 'salpicon'].map(t => `<button class="boton${armado === t ? ' armado' : ''}" data-j="${t}" ${puede[t] ? '' : 'disabled'}>${
         armado === t ? '¿Seguro?' : { dudar: 'Dudar', cazar: 'Cazar', salpicon: 'Salpicón' }[t]}</button>`).join('')}
     </div>`;
+}
+
+/** Ronda ciega: mirar tus dados se puede, pero al final cuesta un dado. */
+function mirarHTML() {
+  const v = vista, yo = jugadorDe(v.yo);
+  if (!v.ciega || !yo || yo.cantidad <= 1) return '';
+  if (yo.vio) return `<p class="titulo"><small>Miraste tus dados: al final de la ronda pierdes uno.</small></p>`;
+  return `<button class="boton mirar${armado === 'mirar' ? ' armado' : ''}" data-j="mirar">${
+    armado === 'mirar' ? '¿Seguro? Pierdes un dado al final' : '👁 Mirar mis dados (pierdes 1 al final)'}</button>`;
 }
 
 function tiradaInicialHTML() {
@@ -1064,12 +1100,13 @@ function pintarPanel() {
   let h = '';
   if (v.fase === 'direccion') {
     if (v.ronda === 1 && v.inicial) h += tiradaInicialHTML();
-    if (v.ciega) h += `<p class="titulo"><em>Ronda ciega:</em> solo ven sus dados los que tienen 1</p>`;
+    if (v.ciega) h += `<p class="titulo"><em>Ronda ciega:</em> solo ven sus dados los que tienen 1. Quien mire, pierde un dado al final.</p>` + mirarHTML();
     h += v.iniciador === v.yo
       ? `<p class="titulo">Inicias tú. ¿Hacia dónde va la ronda?</p>
          <div class="fila"><button class="boton" data-dir="1">↻ Horario</button><button class="boton" data-dir="-1">↺ Antihorario</button></div>`
       : `<p class="titulo"><small>${nombreDe(v.iniciador)} inicia y elige la dirección…</small></p>`;
   } else if (v.fase === 'apuestas') {
+    h += mirarHTML();
     h += `<p class="titulo">${textoEstadoApuesta()}</p>`;
     if (v.turno === v.yo && yo?.cantidad > 0) h += selectorHTML();
     else h += `<p class="titulo"><small>Turno de</small> <em>${nombreDe(v.turno)}</em></p>`;
@@ -1080,7 +1117,10 @@ function pintarPanel() {
         ? `<button class="boton-oro ancho" data-sig>${v.ganador != null ? 'Ver ganador' : 'Siguiente ronda'}</button>`
         : `<p class="titulo"><small>${nombreDe(r.inicia)} pasa a la siguiente ronda cuando todos hayan visto</small></p>`);
   } else if (v.fase === 'fin') {
-    h += `<p class="titulo">🏆 <em>${nombreDe(v.ganador)}</em> ganó la partida</p>` + (info.anfitrion
+    const robots = v.jugadores.filter(j => j.robot && PERFILES[j.robot]);
+    h += `<p class="titulo">🏆 <em>${nombreDe(v.ganador)}</em> ganó la partida</p>` +
+      (robots.length ? `<p class="titulo"><small>${robots.map(j => `🤖 ${esc(j.nombre)} era ${PERFILES[j.robot].titulo}`).join(' · ')}</small></p>` : '') +
+      (info.anfitrion
       ? `<button class="boton-oro ancho" data-otra>Otra partida</button>`
       : `<p class="titulo"><small>Quien creó la sala puede empezar otra partida.</small></p>`);
   }
@@ -1094,16 +1134,23 @@ panel.addEventListener('click', e => {
   if (!b || b.disabled || !red || !vista) return;
   const d = b.dataset;
   if (d.dir) red.jugar({ tipo: 'direccion', dir: +d.dir });
-  else if (d.valor) { sel.valor = +d.valor; sel.cantidad = cantidadMinima(vista.apuesta, sel.valor); pintarPanel(); }
-  else if (d.cant) {
-    const min = cantidadMinima(vista.apuesta, sel.valor), max = totalDados(vista);
-    sel.cantidad = Math.max(min, Math.min(max, sel.cantidad + +d.cant)); pintarPanel();
+  else if (d.extra) { sel.extra = Math.max(0, sel.extra + +d.extra); sel.armada = null; pintarPanel(); }
+  else if (d.apuesta) {
+    // primer toque: se marca; segundo toque: se apuesta
+    clearTimeout(timerArmado);
+    if (sel.armada !== d.apuesta) {
+      sel.armada = d.apuesta; armado = null;
+      timerArmado = setTimeout(() => { sel.armada = null; vista && pintarPanel(); }, 3000);
+      pintarPanel(); return;
+    }
+    const [cantidad, valor] = d.apuesta.split(':').map(Number);
+    sel.armada = null;
+    red.jugar({ tipo: 'apostar', cantidad, valor });
   }
-  else if ('apostar' in d) red.jugar({ tipo: 'apostar', cantidad: sel.cantidad, valor: sel.valor });
   else if (d.j) {
     // dudar, cazar y salpicón piden un segundo toque para confirmar
     clearTimeout(timerArmado);
-    if (armado !== d.j) { armado = d.j; timerArmado = setTimeout(() => { armado = null; vista && pintarPanel(); }, 2500); pintarPanel(); return; }
+    if (armado !== d.j) { armado = d.j; sel.armada = null; timerArmado = setTimeout(() => { armado = null; vista && pintarPanel(); }, 2500); pintarPanel(); return; }
     armado = null; red.jugar({ tipo: d.j });
   }
   else if ('sig' in d) red.jugar({ tipo: 'siguiente' });

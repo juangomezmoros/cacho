@@ -1,7 +1,7 @@
 // Conexión entre celulares con PeerJS (global `Peer`, cargado en index.html).
 // El anfitrión guarda la partida, aplica las reglas y le manda a cada uno su vista.
 import { crearPartida, agregarJugador, quitarJugador, moverJugador, empezar, jugar, vistaPara } from './reglas.js';
-import { PERFILES, idRobot, esRobot, jugadaRobot } from './robots.js';
+import { PERFILES, NOMBRES_ROBOT, esRobot, jugadaRobot } from './robots.js';
 
 const PREFIJO = 'cacho-jp-';
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -111,9 +111,14 @@ export function crearSala({ nombre, codigo, alCambiar, alAviso }) {
         if (a.tipo === 'empezar') empezar(copia, rand);
         if (a.tipo === 'mover') moverJugador(copia, a.id, a.delta);
         if (a.tipo === 'robot') {
-          const perfil = PERFILES[a.perfil];
-          if (!perfil) throw new Error('Ese robot no existe');
-          agregarJugador(copia, idRobot(a.perfil), perfil.nombre).robot = a.perfil;
+          // personalidad y nombre al azar: nadie sabe qué robot es cuál hasta el final
+          const usados = copia.jugadores.map(j => j.robot).filter(Boolean);
+          const libres = Object.keys(PERFILES).filter(k => !usados.includes(k));
+          const opciones = libres.length ? libres : Object.keys(PERFILES);
+          const perfil = opciones[Math.floor(rand() * opciones.length)];
+          const nombres = NOMBRES_ROBOT.filter(n => !copia.jugadores.some(j => j.nombre === n));
+          const nombre = nombres[Math.floor(rand() * nombres.length)] || 'Robot';
+          agregarJugador(copia, 'robot-' + aleatorio(8), nombre).robot = perfil;
         }
         if (a.tipo === 'quitar') {
           if (a.id === yo) throw new Error('No te puedes sacar a ti mismo');
