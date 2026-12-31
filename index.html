@@ -233,8 +233,6 @@
   }
   .subir button:disabled { opacity: .3; }
   .subir span { min-width: 110px; text-align: center; }
-  .boton.mirar { width: 100%; margin-bottom: 10px; }
-  .boton.mirar.armado { background: #8f2a20; border-color: #ff8a80; }
   .jugadas button.armado { background: #8f2a20; border-color: #ff8a80; }
 
   .d {
@@ -594,6 +592,7 @@ const GIRO_MAX = 78, GIRO_FUERA = 95;
 let salida = 0;   // 0 = en la mesa, 1 = el vaso se fue fuera de la pantalla
 
 const puedeMirar = () => !(ciega && cantidad > 1);
+let miradaEnviada = null;   // ronda en la que ya avisé al juez que miré
 const fuera = () => estado === 'destapado' || estado === 'inicial';
 
 canvas.addEventListener('pointerdown', e => {
@@ -606,10 +605,17 @@ canvas.addEventListener('pointermove', e => {
   const dy = inicioY - e.clientY;
   if (Math.abs(dy) > 8) movio = true;
   if (estado !== 'tapado') return;
-  const tope = puedeMirar() ? GIRO_MAX : 4;
+  // ronda ciega: solo con el vaso suelto se frena; en línea se puede levantar, pero cuenta como mirar
+  const tope = puedeMirar() || red ? GIRO_MAX : 4;
   // el borde de adelante sigue al dedo
   const g = giroInicio + (dy / innerHeight) * 150;
   giroObjetivo = Math.max(0, Math.min(tope, g));
+  if (red && vista && !puedeMirar() && giroObjetivo > 12 && miradaEnviada !== vista.ronda) {
+    miradaEnviada = vista.ronda;
+    red.jugar({ tipo: 'mirar' });
+    vibrar([60, 40, 60]);
+    aviso('¡Era ronda ciega! Miraste tus dados: al destapar pierdes uno.');
+  }
   giro = giroObjetivo; vel = 0;
   actualizarUI();
 });
@@ -617,10 +623,7 @@ function soltar() {
   if (!arrastrando) return;
   arrastrando = false;
   if (!movio && estado === 'listo' && !red) agitar();
-  else if (estado === 'tapado' && !puedeMirar()) {
-    vibrar([20, 60, 20]);
-    if (red) aviso('Ronda ciega: si quieres mirar, toca «Mirar mis dados» abajo. Te cuesta un dado al final.');
-  }
+  else if (!movio && estado === 'tapado' && !puedeMirar()) vibrar([20, 60, 20]);
   if (estado === 'tapado') giroObjetivo = 0;   // al soltar, el vaso cae
   actualizarUI();
 }
@@ -708,7 +711,8 @@ function actualizarUI() {
     listo: red ? '' : ciega ?'Ronda ciega · toca el vaso o sacude el celular' : 'Toca el vaso o sacude el celular para agitar',
     agitando: 'Agitando…',
     tapado: puedeMirar() ? '<span class="flecha">▲</span>Desliza hacia arriba para mirar tus dados'
-                         : 'Ronda ciega: esta ronda no ves tus dados',
+                         : red ? 'Ronda ciega: no mires. Si levantas el vaso, pierdes un dado'
+                               : 'Ronda ciega: esta ronda no ves tus dados',
     destapado: 'Dados a la vista de todos',
     inicial: 'El más alto empieza · si empatan, vuelven a tirar',
   }[estado];
@@ -1067,13 +1071,10 @@ function selectorHTML() {
     </div>`;
 }
 
-/** Ronda ciega: mirar tus dados se puede, pero al final cuesta un dado. */
+/** Ronda ciega: quien levantó el vaso lo sabe; los demás se enteran al destapar. */
 function mirarHTML() {
-  const v = vista, yo = jugadorDe(v.yo);
-  if (!v.ciega || !yo || yo.cantidad <= 1) return '';
-  if (yo.vio) return `<p class="titulo"><small>Miraste tus dados: al final de la ronda pierdes uno.</small></p>`;
-  return `<button class="boton mirar${armado === 'mirar' ? ' armado' : ''}" data-j="mirar">${
-    armado === 'mirar' ? '¿Seguro? Pierdes un dado al final' : '👁 Mirar mis dados (pierdes 1 al final)'}</button>`;
+  const yo = jugadorDe(vista.yo);
+  return vista.ciega && yo?.vio ? `<p class="titulo"><small>Miraste tus dados en la ronda ciega: al destapar pierdes uno.</small></p>` : '';
 }
 
 function tiradaInicialHTML() {
@@ -1100,7 +1101,7 @@ function pintarPanel() {
   let h = '';
   if (v.fase === 'direccion') {
     if (v.ronda === 1 && v.inicial) h += tiradaInicialHTML();
-    if (v.ciega) h += `<p class="titulo"><em>Ronda ciega:</em> solo ven sus dados los que tienen 1. Quien mire, pierde un dado al final.</p>` + mirarHTML();
+    if (v.ciega) h += `<p class="titulo"><em>Ronda ciega:</em> solo ven sus dados los que tienen 1. Quien mire, pierde un dado al destapar.</p>` + mirarHTML();
     h += v.iniciador === v.yo
       ? `<p class="titulo">Inicias tú. ¿Hacia dónde va la ronda?</p>
          <div class="fila"><button class="boton" data-dir="1">↻ Horario</button><button class="boton" data-dir="-1">↺ Antihorario</button></div>`

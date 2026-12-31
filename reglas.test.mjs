@@ -360,14 +360,14 @@ test('reserva: con menos de 5, cazar bien suma un dado de verdad', () => {
 // ---------------------------------------------------------------------
 // Ronda ciega: se puede mirar, pero al final cuesta un dado
 // ---------------------------------------------------------------------
-function rondaCiega() {
-  const p = partida(3);
-  preparar(p, [[1], [4, 4, 4], [5, 5, 2]], 'j0');
+function rondaCiega(dados = [[1], [4, 4, 4], [5, 5, 2]]) {
+  const p = partida(dados.length);
+  preparar(p, dados, 'j0');
   p.ciega = true;
   return p;
 }
 
-test('ronda ciega: mirar muestra tus dados solo a ti y nadie más se entera', () => {
+test('ronda ciega: si alguien mira, sus dados se le muestran solo a él y nadie más se entera', () => {
   const p = rondaCiega();
   assert.deepEqual(vistaPara(p, 'j1').jugadores[1].dados, [0, 0, 0]);
   jugar(p, 'j1', { tipo: 'mirar' });                       // en cualquier momento, no solo en su turno
@@ -377,32 +377,56 @@ test('ronda ciega: mirar muestra tus dados solo a ti y nadie más se entera', ()
   assert.throws(() => jugar(p, 'j0', { tipo: 'mirar' }), /Ya puedes ver/);   // con 1 dado sí ve
 });
 
-test('ronda ciega: al final pierden un dado todos los que miraron, además del resultado', () => {
-  const p = rondaCiega();
-  jugar(p, 'j1', { tipo: 'mirar' });
+test('ronda ciega (escenario de JP): inicia uno con 1 dado, dos miran, alguien duda → solo pierden los que miraron', () => {
+  // j0 inicia con 1 dado · j1 no mira · j2 mira · j3 no mira · j4 mira · j1 duda
+  const p = rondaCiega([[3], [2, 2, 2], [4, 4, 4], [5, 5, 5], [6, 6, 6]]);
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 2, valor: 6 });
   jugar(p, 'j2', { tipo: 'mirar' });
-  jugar(p, 'j0', { tipo: 'apostar', cantidad: 2, valor: 4 });
-  jugar(p, 'j1', { tipo: 'dudar' });                       // hay 4 cuadras (con el as): pierde j1
-  assert.equal(p.jugadores[1].cantidad, 1, 'j1 pierde por dudar y por mirar');
-  assert.equal(p.jugadores[2].cantidad, 2, 'j2 pierde por mirar');
-  assert.equal(p.jugadores[0].cantidad, 1);
-  assert.deepEqual(p.resultado.miraron.map(m => m.id), ['j1', 'j2']);
-  assert.match(textoResultado(p), /J2 miró en la ronda ciega: pierde un dado/);
-  assert.equal(p.resultado.ciega, true, 'j1 quedó con 1 dado e inicia: otra ronda ciega');
-  jugar(p, 'j1', { tipo: 'siguiente' });
-  assert.equal(p.jugadores[1].vio, false);
+  jugar(p, 'j1', { tipo: 'apostar', cantidad: 3, valor: 6 });
+  jugar(p, 'j2', { tipo: 'apostar', cantidad: 4, valor: 6 });
+  jugar(p, 'j3', { tipo: 'apostar', cantidad: 5, valor: 6 });
+  jugar(p, 'j4', { tipo: 'mirar' });
+  jugar(p, 'j4', { tipo: 'apostar', cantidad: 6, valor: 6 });
+  jugar(p, 'j0', { tipo: 'dudar' });                       // había 3 senas: normalmente perdería j4...
+  assert.equal(p.resultado.anulada, true);
+  assert.deepEqual(p.jugadores.map(j => j.cantidad), [1, 3, 2, 3, 2], '...pero solo pierden j2 y j4, por mirar');
+  // empatan j2 y j4 con 2: empieza el primero a la derecha (antihorario) de j0 → j4
+  assert.equal(p.resultado.inicia, 'j4');
+  assert.match(textoResultado(p), /era ronda ciega y miraron sus dados: J2 \(pierde un dado\), J4 \(pierde un dado\)\. No cuenta la jugada\. Empieza J4/);
+  jugar(p, 'j4', { tipo: 'siguiente' });
+  assert.equal(p.iniciador, 'j4');
+  assert.equal(p.ciega, false);
+  assert.ok(p.jugadores.every(j => !j.vio));
 });
 
-test('ronda ciega: mirar con reserva gasta la reserva; y fuera de ronda ciega no se puede "mirar"', () => {
-  const p = rondaCiega();
-  p.jugadores[1].reserva = 1;
+test('ronda ciega: de los que miraron empieza el que quede con menos dados; si queda con 1, otra ronda ciega', () => {
+  const p = rondaCiega([[3], [2, 2, 2, 2], [4, 4], [5, 5, 5]]);
   jugar(p, 'j1', { tipo: 'mirar' });
-  jugar(p, 'j0', { tipo: 'apostar', cantidad: 1, valor: 5 });
-  jugar(p, 'j1', { tipo: 'dudar' });                       // hay 2 quinas + as: pierde j1 → gasta reserva; mirar → pierde dado
-  assert.deepEqual([p.jugadores[1].cantidad, p.jugadores[1].reserva], [2, 0]);
-  const q = partida(2);
-  preparar(q, [[2, 3], [4, 5]]);
-  assert.throws(() => jugar(q, 'j0', { tipo: 'mirar' }));
+  jugar(p, 'j2', { tipo: 'mirar' });
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 1, valor: 2 });
+  jugar(p, 'j1', { tipo: 'cazar' });                       // la caza tampoco cuenta
+  assert.deepEqual(p.jugadores.map(j => j.cantidad), [1, 3, 1, 3]);
+  assert.equal(p.resultado.inicia, 'j2');
+  assert.equal(p.resultado.ciega, true, 'j2 quedó con 1 dado e inicia');
+});
+
+test('ronda ciega: sin miradas se juega normal; mirar con reserva gasta la reserva; fuera de ronda ciega no hay "mirar"', () => {
+  const p = rondaCiega();
+  jugar(p, 'j0', { tipo: 'apostar', cantidad: 2, valor: 4 });
+  jugar(p, 'j1', { tipo: 'dudar' });                       // hay 4 cuadras con el as: pierde j1 normal
+  assert.equal(p.resultado.anulada, undefined);
+  assert.equal(p.jugadores[1].cantidad, 2);
+
+  const q = rondaCiega();
+  q.jugadores[1].reserva = 1;
+  jugar(q, 'j1', { tipo: 'mirar' });
+  jugar(q, 'j0', { tipo: 'apostar', cantidad: 1, valor: 5 });
+  jugar(q, 'j1', { tipo: 'dudar' });
+  assert.deepEqual([q.jugadores[1].cantidad, q.jugadores[1].reserva], [3, 0]);
+
+  const r = partida(2);
+  preparar(r, [[2, 3], [4, 5]]);
+  assert.throws(() => jugar(r, 'j0', { tipo: 'mirar' }));
 });
 
 test('vista: qué robot es cuál no viaja a los celulares hasta el final', () => {

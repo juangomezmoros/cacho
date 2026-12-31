@@ -150,8 +150,25 @@ function ganar(p, id) {
 }
 
 function terminarRonda(p, r) {
-  // Ronda ciega (sección 7): quien miró sus dados sin poder pierde un dado al final
-  r.miraron = p.jugadores.filter(j => j.vio && j.cantidad > 0).map(j => ({ id: j.id, efecto: perder(p, j.id) }));
+  // Ronda ciega (sección 7): en ella no se pueden mirar los dados. Si alguien miró,
+  // al destapar no cuenta la duda, la caza ni el salpicón: solo pierden un dado los que
+  // miraron, y empieza de ellos el que quede con menos dados; si empatan, el primero
+  // a la derecha (antihorario) de quien inició la ronda.
+  const vieron = p.ciega ? p.jugadores.filter(j => j.vio && j.cantidad > 0) : [];
+  r.miraron = vieron.map(j => ({ id: j.id, efecto: perder(p, j.id) }));
+  if (vieron.length) {
+    r.anulada = true; r.efecto = null;
+    const orden = [];
+    let i = p.jugadores.findIndex(j => j.id === p.iniciador);
+    for (let k = 0; k < p.jugadores.length; k++) {
+      i = (i - 1 + p.jugadores.length) % p.jugadores.length;
+      orden.push(p.jugadores[i]);
+    }
+    const vivos = orden.filter(j => j.vio && j.cantidad > 0);
+    const menos = Math.min(...vivos.map(j => j.cantidad));
+    r.inicia = vivos.length ? vivos.find(j => j.cantidad === menos).id : siguiente(p, p.iniciador, -1);
+  } else if (r.ganador) r.efecto = ganar(p, r.ganador);
+  else r.efecto = perder(p, r.perdedor);
   // quien pierde (o el cazador) inicia; si quedó eliminado, el siguiente en la mesa
   let inicia = r.inicia;
   if (jug(p, inicia).cantidad === 0) inicia = siguiente(p, inicia);
@@ -226,7 +243,7 @@ export function jugar(p, id, a, rng = Math.random) {
     if (p.salpicon) {
       const de = p.salpicon.de, verdad = esSalpicon(jug(p, de).dados);
       const perdedor = verdad ? id : de;
-      terminarRonda(p, { tipo: 'salpicon', por: id, contra: de, verdad, perdedor, efecto: perder(p, perdedor), inicia: perdedor });
+      terminarRonda(p, { tipo: 'salpicon', por: id, contra: de, verdad, perdedor, inicia: perdedor });
       return;
     }
     if (!p.apuesta) falla('Todavía no hay apuesta para dudar');
@@ -234,7 +251,7 @@ export function jugar(p, id, a, rng = Math.random) {
     const hay = contar(todos, p.apuesta.valor);
     const verdad = hay >= p.apuesta.cantidad;
     const perdedor = verdad ? id : p.apuesta.de;
-    terminarRonda(p, { tipo: 'duda', por: id, contra: p.apuesta.de, apuesta: p.apuesta, hay, verdad, perdedor, efecto: perder(p, perdedor), inicia: perdedor });
+    terminarRonda(p, { tipo: 'duda', por: id, contra: p.apuesta.de, apuesta: p.apuesta, hay, verdad, perdedor, inicia: perdedor });
     return;
   }
 
@@ -245,8 +262,7 @@ export function jugar(p, id, a, rng = Math.random) {
     const hay = contar(todos, p.apuesta.valor);
     const exacta = hay === p.apuesta.cantidad;
     const r = { tipo: 'caza', por: id, contra: p.apuesta.de, apuesta: p.apuesta, hay, verdad: exacta, inicia: id };
-    if (exacta) { r.ganador = id; r.efecto = ganar(p, id); }
-    else { r.perdedor = id; r.efecto = perder(p, id); }
+    if (exacta) r.ganador = id; else r.perdedor = id;
     terminarRonda(p, r);
     return;
   }
@@ -280,14 +296,17 @@ export function textoResultado(p) {
     dado: r.ganador === id ? `${n(id)} gana un dado` : `${n(id)} pierde un dado`,
     eliminado: `${n(id)} queda eliminado`,
   }[e]);
-  const miraron = (r.miraron || []).map(m => ` ${n(m.id)} miró en la ronda ciega: ${{
-    reserva: 'gasta su dado de reserva', dado: 'pierde un dado', eliminado: 'queda eliminado' }[m.efecto]}.`).join('');
+  if (r.anulada) {
+    const quienes = r.miraron.map(m => `${n(m.id)} (${{ reserva: 'gasta su reserva', dado: 'pierde un dado', eliminado: 'queda eliminado' }[m.efecto]})`);
+    const que = r.tipo === 'salpicon' ? `dudó el salpicón de ${n(r.contra)}` : `${r.tipo === 'duda' ? 'dudó' : 'cazó'} ${textoApuesta(r.apuesta)}`;
+    return `${n(r.por)} ${que}, pero era ronda ciega y miraron sus dados: ${quienes.join(', ')}. No cuenta la jugada. Empieza ${n(r.inicia)}.`;
+  }
   if (r.tipo === 'salpicon') {
-    return `${n(r.por)} dudó el salpicón de ${n(r.contra)}: ${r.verdad ? 'era verdadero' : 'era falso'}. ${efecto(r.perdedor, r.efecto)}.${miraron}`;
+    return `${n(r.por)} dudó el salpicón de ${n(r.contra)}: ${r.verdad ? 'era verdadero' : 'era falso'}. ${efecto(r.perdedor, r.efecto)}.`;
   }
   const hay = `había ${r.hay} ${r.hay === 1 ? NOMBRE1[r.apuesta.valor] : NOMBRES[r.apuesta.valor]}`;
   if (r.tipo === 'duda') {
-    return `${n(r.por)} dudó ${textoApuesta(r.apuesta)} de ${n(r.contra)} y ${hay}. ${efecto(r.perdedor, r.efecto)}.${miraron}`;
+    return `${n(r.por)} dudó ${textoApuesta(r.apuesta)} de ${n(r.contra)} y ${hay}. ${efecto(r.perdedor, r.efecto)}.`;
   }
-  return `${n(r.por)} cazó ${textoApuesta(r.apuesta)} y ${hay}${r.verdad ? ', ¡exacto!' : ''}. ${efecto(r.verdad ? r.ganador : r.perdedor, r.efecto)}.${miraron}`;
+  return `${n(r.por)} cazó ${textoApuesta(r.apuesta)} y ${hay}${r.verdad ? ', ¡exacto!' : ''}. ${efecto(r.verdad ? r.ganador : r.perdedor, r.efecto)}.`;
 }

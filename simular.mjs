@@ -12,7 +12,7 @@ const mesa = (process.argv[3] || 'astuto,logico,mentiroso,logico').split(',');
 const ids = mesa.map((perfil, i) => `${perfil}${i}`);
 const stats = Object.fromEntries(ids.map(id => [id, { jugadas: 0, mentiras: 0, gana: 0 }]));
 const fallas = [];
-let rondas = 0, ciegas = 0, miradas = 0, reservasGanadas = 0, reservasGastadas = 0;
+let anuladas = 0, rondas = 0, ciegas = 0, miradas = 0, reservasGanadas = 0, reservasGastadas = 0;
 const falla = (msg, extra) => { if (fallas.length < 8) fallas.push([msg, extra]); };
 
 for (let g = 0; g < PARTIDAS; g++) {
@@ -25,17 +25,25 @@ for (let g = 0; g < PARTIDAS; g++) {
       // --- invariantes de la ronda que terminó ---
       rondas++;
       const r = p.resultado;
+      if (r.anulada) anuladas++;
       const esperado = p.jugadores.map(() => 0);
       const idx = id => p.jugadores.findIndex(j => j.id === id);
-      if (r.perdedor) esperado[idx(r.perdedor)]--;
-      if (r.ganador) esperado[idx(r.ganador)]++;
+      // en ronda ciega con miradas no cuenta la jugada: solo pierden los que miraron
+      if (r.anulada && (!r.miraron.length || r.efecto != null)) falla('ronda anulada mal', r);
+      if (!r.anulada && r.perdedor) esperado[idx(r.perdedor)]--;
+      if (!r.anulada && r.ganador) esperado[idx(r.ganador)]++;
+      if (r.anulada) {
+        const vivos = r.miraron.map(m => p.jugadores[idx(m.id)]).filter(j => j.cantidad > 0);
+        if (vivos.length && !vivos.some(j => j.id === r.inicia)) falla('no inicia uno de los que miraron', r);
+        if (vivos.length && p.jugadores[idx(r.inicia)].cantidad !== Math.min(...vivos.map(j => j.cantidad))) falla('no inicia el de menos dados', r);
+      }
       for (const m of r.miraron) esperado[idx(m.id)]--;
       p.jugadores.forEach((j, i) => {
         const delta = j.cantidad + j.reserva - antes[i];
         // quien queda en 0 sin reserva pudo "perder" dos veces y quedar igual en 0
         if (delta !== esperado[i] && !(j.cantidad === 0 && delta > esperado[i])) falla('dados no cuadran', { j: j.id, delta, esperado: esperado[i], r });
         if (j.cantidad < 0 || j.cantidad > R.MAX || j.reserva < 0) falla('cantidad imposible', j);
-        if (j.reserva > 0 && j.cantidad < R.MAX && !(r.perdedor === j.id || r.miraron.length)) falla('reserva con menos de 5', j);
+        if (j.reserva > 0 && j.cantidad < R.MAX) falla('reserva con menos de 5', j);
         if (r.efecto === 'reserva' && r.ganador === j.id) reservasGanadas++;
       });
       if (r.efecto === 'reserva' && r.perdedor) reservasGastadas++;
@@ -74,7 +82,7 @@ for (let g = 0; g < PARTIDAS; g++) {
   else stats[p.ganador].gana++;
 }
 
-console.log(`${PARTIDAS} partidas, ${rondas} rondas, ${ciegas} rondas ciegas, ${miradas} miradas, reservas ganadas ${reservasGanadas} / gastadas ${reservasGastadas}`);
+console.log(`${PARTIDAS} partidas, ${rondas} rondas, ${ciegas} rondas ciegas, ${miradas} miradas, ${anuladas} rondas anuladas por miradas, reservas ganadas ${reservasGanadas} / gastadas ${reservasGastadas}`);
 console.log('FALLAS:', fallas.length ? fallas : 'ninguna');
 for (const [id, s] of Object.entries(stats))
   console.log(id.padEnd(12), `gana ${(100 * s.gana / PARTIDAS).toFixed(1)}%`, `| farol ${(100 * s.mentiras / s.jugadas).toFixed(1)}%`);
