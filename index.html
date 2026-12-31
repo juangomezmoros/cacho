@@ -318,6 +318,10 @@
   <div class="caja">
     <p class="sub" id="notaSala"></p>
     <ul class="lista" id="listaSala"></ul>
+    <div class="fila" id="agregarRobots">
+      <button class="boton" data-robot="logico">+ Robot lógico</button>
+      <button class="boton" data-robot="mentiroso">+ Robot mentiroso</button>
+    </div>
     <button class="boton-oro ancho" id="empezar">Empezar</button>
     <button class="enlace" id="salirSala2">Salir de la sala</button>
   </div>
@@ -328,6 +332,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { MAX, NOMBRES, NOMBRE1, textoApuesta, cantidadMinima, esApuestaValida, totalDados, textoResultado } from './reglas.js';
 import { crearSala, unirse, sesionGuardada } from './red.js';
+import { esRobot } from './robots.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('escena'), resumen = $('resumen'), pista = $('pista');
@@ -899,6 +904,10 @@ $('compartir').addEventListener('click', async () => {
   } catch {}
 });
 $('empezar').addEventListener('click', () => red && red.jugar({ tipo: 'empezar' }));
+$('agregarRobots').addEventListener('click', e => {
+  const b = e.target.closest('button[data-robot]');
+  if (b && red) red.jugar({ tipo: 'robot', perfil: b.dataset.robot });
+});
 $('listaSala').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !red) return;
   if (b.dataset.mover) red.jugar({ tipo: 'mover', id: b.dataset.mover, delta: +b.dataset.d });
@@ -944,6 +953,10 @@ function recibirEstado(v, inf) {
       const veo = yo.dados.every(d => d > 0);
       agitar(yo.dados.length, false, veo ? yo.dados : []);
     }
+    if (jugando && yo.cantidad === 0 && valores.length) {
+      // quedó eliminado: se retira el último dado de la mesa
+      valores = []; grupoDados.clear();
+    }
     if ((v.fase === 'revelar' || v.fase === 'fin') && yo.dados.length && !vasoOcupado()) {
       rondaMostrada = v.ronda;
       if (valores.join() !== yo.dados.join()) { valores = yo.dados.slice(); ponerDados(); }
@@ -961,7 +974,7 @@ function pintarSala() {
   const host = info.anfitrion, js = vista.jugadores;
   $('listaSala').innerHTML = js.map((j, i) => `<li>
       <span class="punto${info.conectados.includes(j.id) ? '' : ' off'}"></span>
-      <span class="nombre">${esc(j.nombre)}${j.id === vista.yo ? ' <small>(tú)</small>' : ''}</span>
+      <span class="nombre">${esRobot(j.id) ? '🤖 ' : ''}${esc(j.nombre)}${j.id === vista.yo ? ' <small>(tú)</small>' : ''}</span>
       ${host ? `<button data-mover="${esc(j.id)}" data-d="-1" aria-label="Subir" ${i === 0 ? 'disabled' : ''}>↑</button>
                 <button data-mover="${esc(j.id)}" data-d="1" aria-label="Bajar" ${i === js.length - 1 ? 'disabled' : ''}>↓</button>
                 ${j.id !== vista.yo ? `<button data-quitar="${esc(j.id)}" aria-label="Sacar de la sala">✕</button>` : ''}` : ''}
@@ -971,6 +984,9 @@ function pintarSala() {
     : 'Esperando a que quien creó la sala empiece…';
   $('empezar').style.display = host ? '' : 'none';
   $('empezar').disabled = js.length < 2;
+  const faltan = ['logico', 'mentiroso'].filter(r => !js.some(j => j.id === 'robot-' + r));
+  $('agregarRobots').style.display = host && faltan.length && js.length < 6 ? '' : 'none';
+  $('agregarRobots').querySelectorAll('button').forEach(b => { b.style.display = faltan.includes(b.dataset.robot) ? '' : 'none'; });
 }
 
 function pintarJugadores() {
@@ -979,7 +995,7 @@ function pintarJugadores() {
   $('jugadores').innerHTML = v.jugadores.map(j => {
     const cls = [j.id === tieneTurno && 'turno', j.id === v.yo && 'yo', j.cantidad === 0 && 'fuera',
       !info.conectados.includes(j.id) && 'off'].filter(Boolean).join(' ');
-    return `<div class="chip ${cls}"><span class="nombre">${esc(j.nombre)}</span>
+    return `<div class="chip ${cls}"><span class="nombre">${esRobot(j.id) ? '🤖 ' : ''}${esc(j.nombre)}</span>
       <span class="n">${j.cantidad}${j.reserva ? `<small>+${j.reserva}</small>` : ''}</span></div>`;
   }).join('');
   const turno = $('jugadores').querySelector('.turno');
@@ -1060,7 +1076,7 @@ function pintarPanel() {
   } else if (v.fase === 'revelar') {
     const r = v.resultado;
     h += `<p class="titulo">${esc(textoResultado(v))}</p>${mesaHTML()}` +
-      (v.ganador != null || v.yo === r.inicia || info.anfitrion
+      (v.ganador != null || v.yo === r.inicia || info.anfitrion || esRobot(r.inicia)
         ? `<button class="boton-oro ancho" data-sig>${v.ganador != null ? 'Ver ganador' : 'Siguiente ronda'}</button>`
         : `<p class="titulo"><small>${nombreDe(r.inicia)} pasa a la siguiente ronda cuando todos hayan visto</small></p>`);
   } else if (v.fase === 'fin') {

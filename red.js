@@ -1,6 +1,7 @@
 // Conexión entre celulares con PeerJS (global `Peer`, cargado en index.html).
 // El anfitrión guarda la partida, aplica las reglas y le manda a cada uno su vista.
 import { crearPartida, agregarJugador, quitarJugador, moverJugador, empezar, jugar, vistaPara } from './reglas.js';
+import { PERFILES, idRobot, esRobot, jugadaRobot } from './robots.js';
 
 const PREFIJO = 'cacho-jp-';
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -85,7 +86,7 @@ export function crearSala({ nombre, codigo, alCambiar, alAviso }) {
       const id = String(msg.id), clave = String(msg.clave || '');
       const rechazar = texto => { conn.send({ t: 'error', msg: texto, fatal: true }); setTimeout(() => conn.close(), 500); };
       // Los ids los ven todos: para volver a una silla hay que traer su clave secreta
-      if (id === yo || clave.length < 16 || (claves[id] && claves[id] !== clave)) {
+      if (id === yo || esRobot(id) || clave.length < 16 || (claves[id] && claves[id] !== clave)) {
         rechazar('Ese puesto es de otro celular'); return;
       }
       try { agregarJugador(p, id, msg.nombre); }
@@ -105,18 +106,24 @@ export function crearSala({ nombre, codigo, alCambiar, alAviso }) {
   function ejecutar(id, a) {
     const copia = JSON.parse(JSON.stringify(p));
     try {
-      if (a && ['empezar', 'mover', 'quitar'].includes(a.tipo)) {
+      if (a && ['empezar', 'mover', 'quitar', 'robot'].includes(a.tipo)) {
         if (id !== yo) throw new Error('Eso lo hace quien creó la sala');
         if (a.tipo === 'empezar') empezar(copia, rand);
         if (a.tipo === 'mover') moverJugador(copia, a.id, a.delta);
+        if (a.tipo === 'robot') {
+          const perfil = PERFILES[a.perfil];
+          if (!perfil) throw new Error('Ese robot no existe');
+          agregarJugador(copia, idRobot(a.perfil), perfil.nombre).robot = a.perfil;
+        }
         if (a.tipo === 'quitar') {
           if (a.id === yo) throw new Error('No te puedes sacar a ti mismo');
           quitarJugador(copia, a.id, rand);
           const c = conns.get(a.id);
           if (c) { c.send({ t: 'error', msg: 'Quien creó la sala te sacó de la partida', fatal: true }); conns.delete(a.id); }
         }
-      } else if (a && a.tipo === 'siguiente' && id === yo && copia.resultado) {
-        // quien creó la sala puede pasar la ronda por quien la inicia (por si se desconectó)
+      } else if (a && a.tipo === 'siguiente' && copia.resultado && (id === yo || esRobot(copia.resultado.inicia))) {
+        // quien creó la sala puede pasar la ronda por quien la inicia (por si se desconectó);
+        // si la inicia un robot, cualquiera la pasa cuando todos hayan visto
         jugar(copia, copia.resultado.inicia, a, rand);
       } else jugar(copia, id, a, rand);
     } catch (e) { return e.message; }
@@ -126,10 +133,29 @@ export function crearSala({ nombre, codigo, alCambiar, alAviso }) {
 
   function guardar() { guardarLS('cacho.partida', { codigo, p, claves }); }
 
+  // Los robots juegan solos en su turno, con una pausa como si pensaran
+  let timerRobot = null, claveRobot = null;
+  function programarRobots() {
+    const id = p.fase === 'direccion' ? p.iniciador : p.fase === 'apuestas' ? p.turno : null;
+    const clave = id && esRobot(id) ? `${p.ronda}:${p.fase}:${id}:${JSON.stringify(p.apuesta)}:${!!p.salpicon}` : null;
+    if (clave === claveRobot) return;
+    clearTimeout(timerRobot); claveRobot = clave;
+    if (!clave || cerrado) return;
+    const pausa = p.fase === 'direccion' ? 1800 + rand() * 800 : 1600 + rand() * 1800;
+    timerRobot = setTimeout(() => {
+      claveRobot = null;
+      if (cerrado) return;
+      const a = jugadaRobot(p, id, rand);
+      if (a) ejecutar(id, a);
+    }, pausa);
+  }
+
   function difundir() {
-    const conectados = [yo, ...conns.keys()];
+    const robots = p.jugadores.filter(j => esRobot(j.id)).map(j => j.id);
+    const conectados = [yo, ...conns.keys(), ...robots];
     for (const [id, c] of conns) if (c.open) c.send({ t: 'estado', v: vistaPara(p, id), conectados, codigo });
     alCambiar(vistaPara(p, yo), { conectados, anfitrion: true, codigo });
+    programarRobots();
   }
 
   abrir();
@@ -138,7 +164,7 @@ export function crearSala({ nombre, codigo, alCambiar, alAviso }) {
     get codigo() { return codigo; },
     jugar(a) { const err = ejecutar(yo, a); if (err) alAviso(err); },
     salir() {
-      cerrado = true; clearTimeout(timer); olvidarSesion();
+      cerrado = true; clearTimeout(timer); clearTimeout(timerRobot); olvidarSesion();
       // avisar a todos antes de cortar, para que no se queden buscando la sala
       for (const c of conns.values()) try { c.open && c.send({ t: 'error', msg: 'Quien creó la sala la cerró', fatal: true }); } catch {}
       setTimeout(() => { try { peer.destroy(); } catch {} }, 600);
